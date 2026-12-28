@@ -1,5 +1,5 @@
 // 离线缓存。公开网站的 VERSION 由 tools/deploy_pages.py 按内容自动填。
-const VERSION = '0e00b2ea8dbf';
+const VERSION = '674b46a61c7d';
 // 同一个 github.io 域名下的网站共用缓存空间，所以带前缀，只清理自己的
 const PREFIX = 'rebar-cut-';
 const CACHE = PREFIX + VERSION;
@@ -9,7 +9,13 @@ const FILES = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE)
-    .then((c) => c.addAll(FILES.map((u) => new Request(u, { cache: 'reload' }))))
+    .then((c) => Promise.all(FILES.map(async (u) => {
+      // 带上版本号去取，绕开 GitHub 最长 10 分钟的缓存，免得新旧文件混在一起
+      const res = await fetch(`${u}?v=${VERSION}`, { cache: 'reload' });
+      if (!res.ok) throw new Error(`${u} ${res.status}`);
+      if (u === './' && !(await res.clone().text()).includes(`name="app-version" content="${VERSION}"`)) throw new Error('网页还是旧的，下次再装');
+      await c.put(u, res);
+    })))
     .then(() => self.skipWaiting()));
 });
 
@@ -17,6 +23,11 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
     .then((ks) => Promise.all(ks.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
+});
+
+// 网页来问现在接管的是哪一版
+self.addEventListener('message', (e) => {
+  if (e.data === 'version') e.ports[0].postMessage(VERSION);
 });
 
 self.addEventListener('fetch', (e) => {

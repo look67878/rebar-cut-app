@@ -264,10 +264,7 @@ $('solve').addEventListener('click', async () => {
       if (!result.ok) throw new Error(result.error);
       results.push({ dia: g.dia, grade: g.grade, result });
     }
-    text = C.planText(results, { kerf });
-    drawPlan(results, { kerf, minRemnant });
-    drawPaper(results, read.groups, { stocks, kerf, minRemnant });
-    show('output');
+    showPlan({ results, groups: read.groups, opt: { stocks, kerf, minRemnant }, time: Date.now() });
     history.pushState({ view: 'output' }, '');
     status('');
   } catch (e) {
@@ -279,6 +276,14 @@ $('solve').addEventListener('click', async () => {
 });
 
 // ---------- 方案 ----------
+let plan = null; // 正在看的方案，刷新换新版时要留着
+function showPlan(p) {
+  plan = p;
+  text = C.planText(p.results, p.opt);
+  drawPlan(p.results, p.opt);
+  drawPaper(p.results, p.groups, p.opt, new Date(p.time));
+  show('output');
+}
 function drawPlan(results, { kerf, minRemnant }) {
   $('total').textContent = results.reduce((t, r) => t + r.result.totalBars, 0);
   $('output').replaceChildren(...results.map(({ dia, grade, result: r }) => {
@@ -304,8 +309,8 @@ function drawPlan(results, { kerf, minRemnant }) {
 // ---------- 打印 ----------
 const pad = (n) => String(n).padStart(2, '0');
 let printTitle = '';
-function drawPaper(results, groups, { stocks, kerf, minRemnant }) {
-  const t = new Date(), day = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+function drawPaper(results, groups, { stocks, kerf, minRemnant }, t) {
+  const day = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
   const line = (s, cls = 'meta') => el('p', { className: cls, textContent: s });
   const table = (cls, head, rows) => el('table', { className: cls },
     el('thead', {}, el('tr', {}, ...head.map((h) => el('th', { textContent: h })))),
@@ -373,31 +378,108 @@ $('infoBtn').addEventListener('click', () => {
   $('info').hidden = !$('info').hidden;
   $('infoBtn').setAttribute('aria-expanded', !$('info').hidden);
 });
+const VERSION = document.querySelector('meta[name=app-version]').content;
+const VIEW_KEY = 'rebar-cut-view';
+const sw = location.protocol !== 'file:' && isSecureContext ? navigator.serviceWorker : undefined;
+$('version').textContent = `版本 ${VERSION}`;
+
+/** 现在接管网页的是哪一版；问不到时返回空。 */
+function swVersion() {
+  const c = sw?.controller;
+  if (!c) return Promise.resolve('');
+  return new Promise((done) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = (e) => done(String(e.data));
+    setTimeout(done, 1500, '');
+    c.postMessage('version', [ch.port2]);
+  });
+}
+const isOld = async () => { const v = await swVersion(); return !!v && v !== VERSION; };
+
+/** 刷新换新版，正在看的方案或导入预览原样留着。 */
+function refresh() {
+  if (busy) return status('正在计算，算完再刷新');
+  save();
+  const view = !$('output').hidden ? { view: 'output', plan } : !$('preview').hidden ? { view: 'preview', items, fileName: $('fileName').textContent } : null;
+  try {
+    if (view) sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...view, top: $('main').scrollTop }));
+    else sessionStorage.removeItem(VIEW_KEY);
+  } catch { /* 存不下就回到料单，料单另外存着 */ }
+  location.reload();
+}
+$('newVersion').addEventListener('click', refresh);
+
+/** 页面比接管的版本旧：闲着就直接刷新，正在看方案、预览或打字就出提示条。 */
+async function noticeNew() {
+  if (!await isOld()) return false;
+  const idle = !busy && !$('input').hidden && previous === null && !document.activeElement?.matches('input, textarea, select');
+  let tried = true;
+  try { const v = await swVersion(); tried = sessionStorage.getItem('rebar-cut-tried') === v; sessionStorage.setItem('rebar-cut-tried', v); } catch { /* 不自动刷新，只提示 */ }
+  if (idle && !tried) refresh(); // 同一版只自动刷新一次，免得来回刷
+  else $('newVersion').hidden = false;
+  return true;
+}
+
+const settled = (w) => new Promise((done) => {
+  const look = () => { if (w.state === 'activated' || w.state === 'redundant') done(w.state); };
+  w.addEventListener('statechange', look); look();
+});
 $('update').addEventListener('click', async () => {
-  const reg = await navigator.serviceWorker?.getRegistration();
-  if (!reg) return location.reload();
+  const reg = await sw?.getRegistration();
+  if (!reg) return refresh();
+  const go = () => { status('新版已下载，正在刷新…'); refresh(); };
+  if (await isOld()) return go();
   status('正在检查更新…');
   try {
     await reg.update();
     const next = reg.installing || reg.waiting;
-    if (!next) return status('已经是最新版');
-    status('正在下载新版，完成后会自动刷新…');
-    next.addEventListener('statechange', () => {
-      if (next.state === 'activated') location.reload();
-      if (next.state === 'redundant') status('更新没有成功，请稍后再试', true);
-    });
+    if (next) {
+      status('正在下载新版，完成后会自动刷新…');
+      return await settled(next) === 'activated' ? go() : status('更新没有成功，过几分钟再试', true);
+    }
+    if (await isOld()) return go();
+    // 刚发布时，浏览器可能还拿到旧的 sw.js；直接问网站现在是哪一版
+    const res = await fetch(`sw.js?t=${Date.now()}`, { cache: 'no-store' });
+    const online = /VERSION = '([^']+)'/.exec(res.ok ? await res.text() : '');
+    if (!online) return status('没查到网站上的版本，稍后再试', true);
+    status(online[1] === VERSION ? '已经是最新版' : '网站刚发布新版，还没传到，过几分钟再点一次');
   } catch { status('现在连不上网，稍后再试', true); }
 });
-if ('serviceWorker' in navigator && isSecureContext && location.protocol !== 'file:') {
-  // 新版接管后刷新；料单已存在手机里，不会丢。正在看方案或打字时不打断
-  if (navigator.serviceWorker.controller) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!busy && !$('input').hidden && !document.activeElement?.matches('input, textarea')) location.reload();
+
+if (sw) {
+  sw.addEventListener('controllerchange', noticeNew);
+  sw.register('sw.js').then((reg) => {
+    let last = Date.now();
+    // 装成 App 后常常只是切回来，不会重新打开，所以切回来时也查一下
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible' || await noticeNew()) return;
+      if (Date.now() - last > 10 * 60e3) { last = Date.now(); reg.update().catch(() => {}); }
     });
-  }
-  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('离线缓存不可用', e));
+  }).catch((e) => console.warn('离线缓存不可用', e));
+  noticeNew();
 }
 
 fitToScreen(document.body);
 changed();
-if (history.state?.view) history.replaceState(null, '');
+// 换新版刷新后，回到刚才看的地方
+let keep = null;
+try { keep = JSON.parse(sessionStorage.getItem(VIEW_KEY)); sessionStorage.removeItem(VIEW_KEY); } catch { /* 没有 */ }
+try {
+  if (keep?.view === 'output') showPlan(keep.plan);
+  else if (keep?.view === 'preview') {
+    items = keep.items;
+    $('fileName').textContent = keep.fileName;
+    drawBends(); drawItems(); show('preview'); drawCount();
+  }
+  if (keep) {
+    $('main').scrollTop = keep.top;
+    if (!history.state?.view) history.pushState({ view: keep.view }, '');
+    if (keep.view === 'output') status('已更新到新版');
+  }
+} catch (e) { // 新版认不出旧数据：方案就重算一遍
+  console.warn(e);
+  show('input');
+  if (history.state?.view) history.replaceState(null, '');
+  if (keep.view === 'output') $('solve').click();
+}
+if (!keep && history.state?.view) history.replaceState(null, '');

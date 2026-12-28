@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14181c">
+<meta name="app-version" content="674b46a61c7d">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -64,8 +65,10 @@
 </main>
 <div id="info" hidden>
   <p>可以直接粘贴 Excel 或微信里的表格。长度填毫米；带小数点的（如 2.35）按米算。不同直径分开计算；直径前可以加级别字母，如 A16、C16，级别不同也分开。料单和导入的文件只在这台手机上处理，不会上传。</p>
+  <p id="version"></p>
   <button id="update" type="button">检查更新</button>
 </div>
+<button id="newVersion" type="button" hidden>有新版，点这里刷新</button>
 <div class="statusbar">
   <p id="status" role="status"></p>
   <button id="infoBtn" type="button" aria-expanded="false" aria-controls="info" aria-label="说明和更新"><span aria-hidden="true">i</span></button>

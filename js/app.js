@@ -360,9 +360,9 @@ function drawSheet() {
   const day = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
   const about = [rec && rec.title && `构件：${rec.title}`, source() && `来源文件：${job.source}`, `日期：${day}　弯曲：${bendNote()}`, '长度单位：米，简图只示意形状'].filter(Boolean);
   if (!rec) about.push(source() && job.sourceNote ? '没有形状记录，只画直线；重新导入配料表就能画出形状' : '手打的料单没有形状，只画直线');
-  const size = (r) => {
-    const out = [el('span', { className: 'size', textContent: `${S.word(r)}${S.word(r) ? ' ' : ''}${S.sizeText(r)}` })];
-    if (r.path) { const t = el('template'); t.innerHTML = S.shapeSvg(r.path); out.push(t.content); } // 里面只有算出来的数字
+  const size = (r, paper, ...dias) => {
+    const out = [el('div', { className: 'text' }, ...dias, el('span', { className: 'size', textContent: `${S.word(r)}${S.word(r) ? ' ' : ''}${S.sizeText(r)}` }))];
+    if (r.path) { const t = el('template'); t.innerHTML = S.shapeSvg(r.path, paper); out.push(t.content); } // 里面只有算出来的数字
     else out.push(el('span', { className: 'none', textContent: rec && edited() ? '手工改过，形状不明' : '形状看配料表' }));
     return out;
   };
@@ -372,14 +372,14 @@ function drawSheet() {
       const r = rows[i], dias = el('div', { className: 'dias' });
       if (r.dias.length > 1) dias.append(...r.dias.map((d) => el('div', {}, S.diaText(r, d.dia), el('span', { className: 'ring', textContent: d.qty }))));
       else dias.append(S.diaLabel(r));
-      // 同直径的几种直条用一个括号括起来
+      // 同直径的几种直条用一个框框起来；一框最多 8 种，多了另起一框，免得一页放不下
       const same = [r];
-      while (r.kind === 'straight' && r.dias.length === 1 && rows[i + 1]?.kind === 'straight' && rows[i + 1].dias.length === 1
+      while (same.length < 8 && r.kind === 'straight' && r.dias.length === 1 && rows[i + 1]?.kind === 'straight' && rows[i + 1].dias.length === 1
         && rows[i + 1].dias[0].dia === r.dias[0].dia && rows[i + 1].grade === r.grade) same.push(rows[++i]);
-      lines.push(el('div', { className: 'line' }, dias, ...(same.length > 1 ? [el('div', { className: 'many' }, ...same.map((q) => el('div', {}, ...size(q))))] : size(r))));
+      lines.push(el('div', { className: 'line' }, ...(same.length > 1 ? [dias, el('div', { className: 'many' }, ...same.map((q) => el('div', {}, ...size(q, false))))] : size(r, paper, dias))));
     }
     return el('div', { className: 'sheet' }, ...(paper ? [el('h1', { textContent: `${job.zone.trim()}　下料单`.trim() })] : []),
-      ...about.map((t) => el('p', { className: 'about', textContent: t })), el('div', { className: 'rows' }, ...lines));
+      el('div', { className: 'abouts' }, ...about.map((t) => el('p', { className: 'about', textContent: t }))), el('div', { className: 'rows' }, ...lines));
   };
   $('zone').value = job.zone;
   $('sheet').replaceChildren(build(false));
@@ -428,6 +428,7 @@ function drawPaper(results, groups, { stocks, kerf, minRemnant }, t) {
   }
   out.push(line(`弯曲：${bendNote()}`));
   out.push(line(`原料：${stocks.map(C.meters).join('、')}　锯缝：${C.num(kerf)} mm${minRemnant ? `　余料 ${C.num(minRemnant)} mm 以上算可用` : ''}　长度单位：mm`));
+  const heads = out.length;
   for (const { dia, grade, result: r } of results) {
     const sum = el('div', { className: 'sum' },
       el('p', {}, el('b', { textContent: r.bars.map((b) => `${C.meters(b.stock)} × ${b.count} 根`).join('，') })),
@@ -439,9 +440,10 @@ function drawPaper(results, groups, { stocks, kerf, minRemnant }, t) {
       table('cuts', ['序号', '原料', '根数', `${name} 每根怎么截`, '余料'],
         r.patterns.map((p, i) => [i + 1, C.meters(p.stock), p.count, C.cutsText(p.cuts), `${C.num(p.remnant)}${p.reusable ? ' 可用' : ''}`]))));
   }
-  out.push(el('h2', { textContent: '原始料单' }), line(`共 ${groups.reduce((s, g) => s + g.pieces.reduce((n, p) => n + p.qty, 0), 0)} 根`, 'sum'),
-    table('list', ['级别', '直径', '长度 mm', '根数'], groups.flatMap((g) => g.pieces.map((p) => [g.grade || '－', g.dia || '－', C.num(p.length), p.qty]))));
-  $('paperPlan').replaceChildren(...out);
+  const listRows = groups.flatMap((g) => g.pieces.map((p) => [g.grade || '－', g.dia || '－', C.num(p.length), p.qty]));
+  out.push(el('section', { className: listRows.length <= 20 ? 'keep' : '' }, el('h2', { textContent: '原始料单' }),
+    line(`共 ${listRows.reduce((n, r) => n + r[3], 0)} 根`, 'sum'), table('list', ['级别', '直径', '长度 mm', '根数'], listRows)));
+  $('paperPlan').replaceChildren(el('div', { className: 'head' }, ...out.splice(0, heads)), ...out);
   // 存成 PDF 时的默认文件名
   printTitle = () => [$('sheetView').hidden ? '钢筋下料方案' : `${job.zone.trim()}下料单`, source().replace(/\.[^.]*$/, ''), day].filter(Boolean).join(' ');
 }

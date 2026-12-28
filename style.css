@@ -106,12 +106,14 @@ input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; padding
 .sheet .dias { min-width: 2.6em; font-weight: 700; }
 .sheet .dias div { display: flex; align-items: center; gap: .3em; }
 .sheet .dias div + div { margin-top: .15em; }
-.sheet .dias + .many { padding: .25em 0 .25em .5em; border: 2px solid currentColor; border-right: 0; border-radius: 6px 0 0 6px; }
+.sheet .text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 1em; }
+.sheet .dias + .many { padding: .25em .5em; border: 2px solid currentColor; border-radius: 6px; }
 .sheet .ring { display: inline-grid; place-items: center; min-width: 2.3em; height: 1.75em; padding: 0 .35em; border: 1.5px solid currentColor; border-radius: 1em; font-size: .8em; font-weight: 600; }
 .sheet .size { white-space: nowrap; font-weight: 600; }
-.sheet svg { flex: none; max-width: 100%; margin-left: auto; overflow: visible; }
+.sheet svg { flex: none; max-width: 100%; margin: 0 .3em 0 auto; overflow: visible; }
 .sheet .many > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1em; }
 .sheet .many { flex: 1; }
+.sheet .many svg { margin-right: 0; }
 .sheet .none { margin-left: auto; font-size: .75em; color: #aab4bb; }
 
 /* 方案 */
@@ -153,7 +155,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #00a86b
 #list:focus { border-color: #00a86b; box-shadow: 0 0 0 1px #00a86b; }
 
 /* 打印：白底黑字的 A4，只印 #paper。只在看方案时生效 */
-@page { size: A4 portrait; margin: 14mm 12mm 16mm; @bottom-center { content: "第 " counter(page) " 页，共 " counter(pages) " 页"; font: 9pt system-ui, "Microsoft YaHei", sans-serif; color: #444; } }
+@page { size: A4 landscape; margin: 9mm 10mm 13mm; @bottom-center { content: "第 " counter(page) " 页，共 " counter(pages) " 页"; font: 9pt system-ui, "Microsoft YaHei", sans-serif; color: #444; } }
 @media print {
   html:has(body.plan-view) { background: #fff; color-scheme: light; }
   body.plan-view { position: static; display: block; height: auto !important; overflow: visible; padding: 0; background: #fff; color: #000; font-size: 10.5pt; line-height: 1.4; }
@@ -162,7 +164,21 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #00a86b
 }
 #paper .sheet .about { font-size: 11pt; color: #000; }
 #paper .sheet h1 { font-size: 24pt; }
-#paper .sheet .rows { margin-top: 3mm; font-size: 15.5pt; }
+/* 栏宽至少 125mm：横向排两栏；手机上选了竖向就自动变一栏 */
+#paper .sheet .rows, #paper #paperPlan { columns: 2 125mm; column-gap: 7mm; column-rule: 0.75pt solid #999; }
+#paper .sheet .rows { margin-top: 2mm; font-size: 15.5pt; }
+#paper .sheet .abouts, #paper .head { display: flex; flex-wrap: wrap; gap: 0 8mm; }
+#paper .head { column-span: all; margin-bottom: 4mm; }
+#paper .head h1 { flex: 1 0 100%; }
+#paper .sheet { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8mm; }
+#paper .sheet .abouts { flex: 1 1 120mm; }
+#paper .sheet .rows { flex: 1 0 100%; }
+#paper .sheet .text { flex: 1; gap: 0 .4em; }
+#paper .sheet .dias { min-width: 2.4em; }
+#paper .sheet .line { flex-wrap: nowrap; gap: .3em; }
+#paper .sheet .many > div { flex-wrap: nowrap; }
+#paper .sheet svg { margin-right: 0; }
+#paper .sheet .many svg { margin-right: 1.7em; } /* 和框外的直条对齐 */
 #paper .sheet .line { padding: 1.4mm 0; border-top: 0.75pt solid #999; }
 #paper .sheet .none { color: #000; }
 #paper #paperPlan { break-before: page; }
@@ -171,7 +187,8 @@ body.sheet-only #paperPlan { display: none; }
 #paper .keep { break-inside: avoid; }
 #paper h1 { font-size: 17pt; line-height: 1.3; }
 #paper .meta { margin-top: 1mm; overflow-wrap: anywhere; }
-#paper h2 { margin-top: 7mm; font-size: 14pt; border-bottom: 1.5pt solid #000; break-after: avoid; }
+#paper section { margin-bottom: 6mm; }
+#paper h2 { margin-top: 0; font-size: 14pt; border-bottom: 1.5pt solid #000; break-after: avoid; }
 #paper .sum { margin: 2mm 0; break-inside: avoid; break-after: avoid; }
 #paper .sum b { font-size: 12.5pt; }
 #paper table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -182,4 +199,4 @@ body.sheet-only #paperPlan { display: none; }
 #paper .cuts th:nth-child(4), #paper .cuts td:nth-child(4) { width: 100%; text-align: left; }
 #paper .cuts td:not(:nth-child(4)) { white-space: nowrap; }
 #paper .cuts td:nth-child(3) { font-weight: 700; }
-#paper .list { width: auto; min-width: 100mm; }
+#paper .list th, #paper .list td { padding-block: 1mm; }

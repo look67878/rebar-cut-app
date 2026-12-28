@@ -25,8 +25,8 @@ function shapeKey(p) {
   return p.code + [one(p.lens, p.bends, 1), one(p.lens, p.bends, -1), one(lens, bends, 1), one(lens, bends, -1)].sort()[0];
 }
 
-/** 简图。只示意形状，不按比例；每段旁边标长度（米）。 */
-function shapeSvg(p) {
+/** 简图。只示意形状，不按比例；每段旁边标长度（米）。even：两侧留一样的空，各行的主线上下对齐（打印用）。 */
+function shapeSvg(p, even = false) {
   const n = p.lens.length, long = Math.max(...p.lens);
   const main = n > 3 ? (n - 1) >> 1 : p.lens.indexOf(long);
   const size = p.lens.map((l, i) => (n > 3 ? Math.max(30, l / long * 42) : i === main ? 130 : 26));
@@ -49,11 +49,12 @@ function shapeSvg(p) {
     let nx = -(by - ay) / size[i], ny = (bx - ax) / size[i]; // 垂直于这一段
     const side = nx * (mx - cx) + ny * (my - cy);
     if (side < -0.5 || (Math.abs(side) <= 0.5 && ny > 0)) { nx = -nx; ny = -ny; } // 标在外侧，分不出就标上面
-    const s = m(l), w = s.length * 8, lx = mx + nx * 9, ly = my + ny * 13;
+    const s = m(l), w = s.length * 8 - (s.includes('.') ? 4 : 0), lx = mx + nx * 9, ly = my + ny * 13;
     const left = nx > 0.3 ? lx : nx < -0.3 ? lx - w : lx - w / 2;
     return { s, x: lx, y: ly, anchor: nx > 0.3 ? 'start' : nx < -0.3 ? 'end' : 'middle', box: [[left, ly - 9], [left + w, ly + 9]] };
   });
-  const all = [...pts, ...labels.flatMap((l) => l.box)], [vx0, vx1] = span(0, all), [vy0, vy1] = span(1, all);
+  const mid = (pts[main][0] + pts[main + 1][0]) / 2;
+  const all = [...pts, ...labels.flatMap((l) => l.box), ...(even ? [[mid - 102, cy], [mid + 102, cy]] : [])], [vx0, vx1] = span(0, all), [vy0, vy1] = span(1, all);
   const w = vx1 - vx0 + 6, h = vy1 - vy0 + 6;
   return `<svg viewBox="${f(vx0 - 3)} ${f(vy0 - 3)} ${f(w)} ${f(h)}" style="width:${f(w / 16)}em" role="img" aria-label="${p.lens.map(m).join('，')}">`
     + `<polyline points="${pts.map((q) => q.map(f).join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`

@@ -3,8 +3,21 @@
 'use strict';
 const C = root.RebarCore || require('./core.js');
 
-// 每个弯要减多少，单位是直径的倍数
-const BEND = { 30: 0.3, 45: 0.5, 60: 1, 90: 2, 135: 2.5, 180: 3.25 };
+// 每个弯要减多少，单位是直径的倍数（施工手册常用表）
+const BEND = { 30: 0.35, 45: 0.5, 60: 0.85, 90: 2, 135: 2.5, 180: 3.25 };
+const BEND_V1 = { 30: 0.3, 60: 1 }; // 第一版的默认值
+
+/** 手机上存的设置 → 现在用的。改过的值保留；第一版存下的旧默认值不算改过，换成新的。 */
+function loadBend(old) {
+  const bend = { ...BEND }, saved = (old && old.bend) || {};
+  for (const a of Object.keys(BEND)) {
+    const v = saved[a];
+    if (typeof v !== 'number' || !(v >= 0 && v <= 10)) continue;
+    if (!old.v && v === BEND_V1[a]) continue;
+    bend[a] = v;
+  }
+  return { v: 2, asTable: !!old && old.asTable === true, bend };
+}
 const MIN_HOOK = 75; // 规范里弯钩平直段取 10d 和 75 mm 的较大值，翻样软件也这样算
 
 // ---------- 文字 ----------
@@ -227,7 +240,7 @@ function readFile(XLSX, data) {
   return C.readList(text, []).count ? { text } : {};
 }
 
-const api = { BEND, fixText, parseEdges, bendFactor, readTable, cutLength, toList, readFile };
+const api = { BEND, loadBend, fixText, parseEdges, bendFactor, readTable, cutLength, toList, readFile };
 root.RebarImport = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

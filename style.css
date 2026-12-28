@@ -117,9 +117,35 @@ input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; padding
 
 nav { display: grid; grid-template-columns: 1fr 2.4fr; gap: 8px; padding: 0 12px; }
 #navOutput, #navPreview { grid-template-columns: 1fr 1.6fr; }
+#navOutput { grid-template-columns: 1fr 1fr 1.6fr; }
 nav button { min-height: 52px; padding: 0; border: 0; border-radius: 12px; background: #2a3238; font-weight: 600; white-space: nowrap; }
 nav .primary { background: #00a86b; color: #fff; font-size: 18px; }
 .busy nav, .busy main { opacity: .5; pointer-events: none; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: #00a86b; }
 #list:focus { border-color: #00a86b; box-shadow: 0 0 0 1px #00a86b; }
+
+/* 打印：白底黑字的 A4，只印 #paper。只在看方案时生效 */
+@page { size: A4 portrait; margin: 14mm 12mm 16mm; @bottom-center { content: "第 " counter(page) " 页，共 " counter(pages) " 页"; font: 9pt system-ui, "Microsoft YaHei", sans-serif; color: #444; } }
+@media print {
+  html:has(body.plan-view) { background: #fff; color-scheme: light; }
+  body.plan-view { position: static; display: block; height: auto !important; overflow: visible; padding: 0; background: #fff; color: #000; font-size: 10.5pt; line-height: 1.4; }
+  body.plan-view > * { display: none !important; }
+  body.plan-view > #paper { display: block !important; }
+}
+#paper section { max-width: none; padding: 0; }
+#paper .keep { break-inside: avoid; }
+#paper h1 { font-size: 17pt; line-height: 1.3; }
+#paper .meta { margin-top: 1mm; overflow-wrap: anywhere; }
+#paper h2 { margin-top: 7mm; font-size: 14pt; border-bottom: 1.5pt solid #000; break-after: avoid; }
+#paper .sum { margin: 2mm 0; break-inside: avoid; break-after: avoid; }
+#paper .sum b { font-size: 12.5pt; }
+#paper table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#paper thead { display: table-header-group; }
+#paper tr { break-inside: avoid; }
+#paper th, #paper td { padding: 1.4mm 2mm; border: 0.75pt solid #555; text-align: right; vertical-align: top; }
+#paper th { background: #e8e8e8; font-weight: 600; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+#paper .cuts th:nth-child(4), #paper .cuts td:nth-child(4) { width: 100%; text-align: left; }
+#paper .cuts td:not(:nth-child(4)) { white-space: nowrap; }
+#paper .cuts td:nth-child(3) { font-weight: 700; }
+#paper .list { width: auto; min-width: 100mm; }

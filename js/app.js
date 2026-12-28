@@ -3,7 +3,8 @@ const $ = (id) => document.getElementById(id);
 const C = RebarCore;
 const KEY = 'rebar-cut-job';
 
-let job = { text: '', stock: 'both', other: '', kerf: '', remnant: '' };
+let job = { text: '', stock: 'both', other: '', kerf: '', remnant: '',
+  source: '', sourceText: '', sourceNote: '' }; // 从哪个文件导入的、导入时的文字，打印时用
 try {
   const old = JSON.parse(localStorage.getItem(KEY)) || {};
   // 旧版是一行一行的格子，转成文字
@@ -52,12 +53,13 @@ function changed() {
   save();
 }
 /** 换掉整张料单，留一次撤销的机会 */
-function replaceList(value, message) {
-  const old = job.text;
+function replaceList(value, message, source = '', note = '') {
+  const old = job.text, from = [job.source, job.sourceText, job.sourceNote];
+  [job.source, job.sourceText, job.sourceNote] = [source, source && value, note];
   job.text = list.value = value;
   list.scrollTop = 0;
   changed();
-  if (old.trim() && old !== value) { previous = old; $('clear').textContent = '撤销'; }
+  if (old.trim() && old !== value) { previous = { text: old, from }; $('clear').textContent = '撤销'; }
   const n = check(true).errors.length;
   status(n ? `有 ${n} 行要改，点一下提示可以跳过去` : message, n > 0);
 }
@@ -98,7 +100,8 @@ $('paste').addEventListener('click', async () => {
 });
 $('clear').addEventListener('click', () => {
   if (previous !== null) {
-    job.text = list.value = previous;
+    job.text = list.value = previous.text;
+    [job.source, job.sourceText, job.sourceNote] = previous.from;
     return changed();
   }
   if (job.text.trim()) replaceList('', '料单已清空，点"撤销"可以找回');
@@ -113,12 +116,8 @@ $('otherBox').hidden = job.stock !== 'other';
 // ---------- 导入 Excel 配料表 ----------
 const I = RebarImport;
 const BEND_KEY = 'rebar-cut-bend';
-const bendOpt = { asTable: false, bend: { ...I.BEND } };
-try {
-  const old = JSON.parse(localStorage.getItem(BEND_KEY)) || {};
-  bendOpt.asTable = old.asTable === true;
-  for (const a of Object.keys(I.BEND)) if (old.bend && old.bend[a] >= 0 && old.bend[a] <= 10) bendOpt.bend[a] = Number(old.bend[a]);
-} catch { /* 没有存过 */ }
+let bendOpt = I.loadBend(null);
+try { bendOpt = I.loadBend(JSON.parse(localStorage.getItem(BEND_KEY))); } catch { /* 没有存过 */ }
 const saveBend = () => { try { localStorage.setItem(BEND_KEY, JSON.stringify(bendOpt)); } catch { /* 无痕模式 */ } };
 let items = [];
 
@@ -145,7 +144,7 @@ $('file').addEventListener('change', async () => {
       show('preview');
       history.pushState({ view: 'preview' }, '');
       drawCount();
-    } else if (got.text) replaceList(got.text, '已导入，请核对一遍');
+    } else if (got.text) replaceList(got.text, '已导入，请核对一遍', file.name);
     else status('没找到配料表：要有"级别直径""下料""根数"这几列的表头', true);
   } catch (e) {
     console.error(e);
@@ -223,7 +222,8 @@ $('accept').addEventListener('click', () => {
   const t = I.toList(items, bendOpt);
   show('input');
   history.back();
-  replaceList(t, `已填进料单，要截 ${C.readList(t, activeStocks()).count} 根`);
+  replaceList(t, `已填进料单，要截 ${C.readList(t, activeStocks()).count} 根`,
+    $('fileName').textContent, bendOpt.asTable ? '按表上下料，没扣弯曲' : '下料已扣弯曲调整值');
 });
 
 // ---------- 计算 ----------
@@ -266,6 +266,7 @@ $('solve').addEventListener('click', async () => {
     }
     text = C.planText(results, { kerf });
     drawPlan(results, { kerf, minRemnant });
+    drawPaper(results, read.groups, { stocks, kerf, minRemnant });
     show('output');
     history.pushState({ view: 'output' }, '');
     status('');
@@ -300,7 +301,51 @@ function drawPlan(results, { kerf, minRemnant }) {
       })));
   }));
 }
+// ---------- 打印 ----------
+const pad = (n) => String(n).padStart(2, '0');
+let printTitle = '';
+function drawPaper(results, groups, { stocks, kerf, minRemnant }) {
+  const t = new Date(), day = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+  const line = (s, cls = 'meta') => el('p', { className: cls, textContent: s });
+  const table = (cls, head, rows) => el('table', { className: cls },
+    el('thead', {}, el('tr', {}, ...head.map((h) => el('th', { textContent: h })))),
+    el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: c }))))));
+  const out = [el('h1', { textContent: '钢筋下料方案' }), line(`日期：${day} ${pad(t.getHours())}:${pad(t.getMinutes())}`)];
+  if (job.source) {
+    const edited = job.text.trim() !== job.sourceText.trim();
+    out.push(line(`来源文件：${job.source}（${[job.sourceNote, edited && '导入后手工改过'].filter(Boolean).join('；') || '导入'}）`));
+  }
+  out.push(line(`原料：${stocks.map(C.meters).join('、')}　锯缝：${C.num(kerf)} mm${minRemnant ? `　余料 ${C.num(minRemnant)} mm 以上算可用` : ''}　长度单位：mm`));
+  for (const { dia, grade, result: r } of results) {
+    const sum = el('div', { className: 'sum' },
+      el('p', {}, el('b', { textContent: r.bars.map((b) => `${C.meters(b.stock)} × ${b.count} 根`).join('，') })),
+      el('p', { textContent: `原材总长 ${C.metersSum(r.totalStock)}，需要总长 ${C.metersSum(r.required)}，损耗 ${C.metersSum(r.waste)}，利用率 ${C.percent(r.utilization)}${r.reusable ? `，损耗里有可用余料 ${C.metersSum(r.reusable)}` : ''}` }),
+      el('p', { textContent: C.verdict(r) }));
+    const name = C.diaName(dia, grade) || '未分直径';
+    // 短表整节放在一页；长表才跨页，表头里带直径，续页也看得出是哪种
+    out.push(el('section', { className: r.patterns.length <= 12 ? 'keep' : '' }, el('h2', { textContent: `${name}　共 ${r.totalBars} 根` }), sum,
+      table('cuts', ['序号', '原料', '根数', `${name} 每根怎么截`, '余料'],
+        r.patterns.map((p, i) => [i + 1, C.meters(p.stock), p.count, C.cutsText(p.cuts), `${C.num(p.remnant)}${p.reusable ? ' 可用' : ''}`]))));
+  }
+  out.push(el('h2', { textContent: '原始料单' }), line(`共 ${groups.reduce((s, g) => s + g.pieces.reduce((n, p) => n + p.qty, 0), 0)} 根`, 'sum'),
+    table('list', ['级别', '直径', '长度 mm', '根数'], groups.flatMap((g) => g.pieces.map((p) => [g.grade || '－', g.dia || '－', C.num(p.length), p.qty]))));
+  $('paper').replaceChildren(...out);
+  // 存成 PDF 时的默认文件名
+  printTitle = ['钢筋下料方案', job.source.replace(/\.[^.]*$/, ''), day].filter(Boolean).join(' ');
+}
+const appTitle = document.title;
+addEventListener('beforeprint', () => { if (!$('output').hidden) document.title = printTitle; });
+addEventListener('afterprint', () => { document.title = appTitle; });
+$('print').addEventListener('click', () => {
+  status('');
+  if (typeof window.print !== 'function') return status('这个浏览器不能打印，请用 Chrome 或 Safari 打开', true);
+  document.title = printTitle; // 有的手机不触发 beforeprint
+  window.print();
+});
+
 function show(view) {
+  document.body.classList.toggle('plan-view', view === 'output');
+  document.title = appTitle;
   $('input').hidden = $('navInput').hidden = view !== 'input';
   $('preview').hidden = $('navPreview').hidden = view !== 'preview';
   $('output').hidden = $('navOutput').hidden = $('totalBox').hidden = view !== 'output';

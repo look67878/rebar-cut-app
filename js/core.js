@@ -164,6 +164,16 @@ function verdict(r) {
   return `接近最优：比理论下限多 ${metersSum(gap)}（${(gap / r.lowerBound * 100).toFixed(2)}%）`;
 }
 
+/** 打印用：相同的段写成「980 × 6」，免得工人数错。 */
+function cutsText(cuts) {
+  const out = [];
+  for (const c of cuts) {
+    const last = out[out.length - 1];
+    if (last && last.c === c) last.n++; else out.push({ c, n: 1 });
+  }
+  return out.map(({ c, n }) => (n > 1 ? `${num(c)} × ${n}` : num(c))).join(' + ');
+}
+
 function planText(results, opt) {
   const out = ['【钢筋下料方案】'];
   for (const { dia, grade, result: r } of results) {
@@ -179,7 +189,7 @@ function planText(results, opt) {
   return out.join('\n');
 }
 
-const api = { DIAMETERS, parseDia, parseLength, parseKerf, parseQty, readList, parseStocks, planText, barsText, verdict, meters, metersSum, percent, num, diaName };
+const api = { DIAMETERS, parseDia, parseLength, parseKerf, parseQty, readList, parseStocks, cutsText, planText, barsText, verdict, meters, metersSum, percent, num, diaName };
 root.RebarCore = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

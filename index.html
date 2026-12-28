@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14181c">
-<meta name="app-version" content="e30cacbbb396">
+<meta name="app-version" content="b4f731d881fa">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -45,6 +45,7 @@
         </select></label>
       <label>锯缝<input id="kerf" type="text" inputmode="decimal" autocomplete="off" placeholder="0">mm</label>
     </div>
+    <div class="bendRow"><button id="bendBtn" class="bendBtn" type="button" aria-pressed="false">扣弯曲：关</button><small id="bendHint"></small></div>
     <label id="otherBox" class="wide" hidden>定尺长度<input id="other" type="text" autocomplete="off" placeholder="如 9000 10000 12000">mm</label>
     <label class="wide">余料多长还能用<input id="remnant" type="text" inputmode="decimal" autocomplete="off" placeholder="不算">mm</label>
   </section>
@@ -52,7 +53,7 @@
     <p id="fileName"></p>
     <p id="found"></p>
     <button id="nextBad" type="button" hidden>看有问题的行</button>
-    <label class="switch"><input id="asTable" type="checkbox"><span>按表上下料，不扣弯曲</span></label>
+    <div class="bendRow"><button class="bendBtn" type="button" aria-pressed="false">扣弯曲：关</button><small></small></div>
     <details id="bendBox">
       <summary>弯曲调整值</summary>
       <p>每个弯从下料里减去几倍直径（d）。改了会记在这台手机上。</p>
@@ -61,10 +62,20 @@
     </details>
     <div id="items"></div>
   </section>
-  <section id="output" aria-label="截料方案" hidden></section>
+  <section id="output" aria-label="截料方案" hidden>
+    <div id="tabs" role="tablist">
+      <button id="tabPlan" type="button" role="tab" aria-controls="planView">排样方案</button>
+      <button id="tabSheet" type="button" role="tab" aria-controls="sheetView">下料单</button>
+    </div>
+    <div id="planView" role="tabpanel" aria-labelledby="tabPlan"></div>
+    <div id="sheetView" role="tabpanel" aria-labelledby="tabSheet" hidden>
+      <label class="zone">区号<input id="zone" type="text" autocomplete="off" maxlength="20" placeholder="如 A区"></label>
+      <div id="sheet"></div>
+    </div>
+  </section>
 </main>
 <div id="info" hidden>
-  <p>可以直接粘贴 Excel 或微信里的表格。长度填毫米；带小数点的（如 2.35）按米算。不同直径分开计算；直径前可以加级别字母，如 A16、C16，级别不同也分开。方案可以打印，或在打印窗口里存成 PDF。料单和导入的文件只在这台手机上处理，不会上传。</p>
+  <p>可以直接粘贴 Excel 或微信里的表格。长度填毫米；带小数点的（如 2.35）按米算。不同直径分开计算；直径前可以加级别字母，如 A16、C16，级别不同也分开。导入的配料表能出带简图的下料单。方案和下料单可以打印，或在打印窗口里存成 PDF。料单和导入的文件只在这台手机上处理，不会上传。</p>
   <p id="version"></p>
   <button id="update" type="button">检查更新</button>
 </div>
@@ -86,11 +97,12 @@
   <button id="print" type="button">打印</button>
   <button id="copy" class="primary" type="button">复制方案</button>
 </nav>
-<article id="paper" hidden></article>
+<article id="paper" hidden><div id="paperSheet"></div><div id="paperPlan"></div></article>
 <script src="js/viewport.js"></script>
 <script src="js/solver.js"></script>
 <script src="js/core.js"></script>
 <script src="js/import.js"></script>
+<script src="js/sheet.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

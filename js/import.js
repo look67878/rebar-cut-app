@@ -16,8 +16,10 @@ function loadBend(old) {
     if (!old.v && v === BEND_V1[a]) continue;
     bend[a] = v;
   }
-  return { v: 2, asTable: !!old && old.asTable === true, bend };
+  // 第三版起默认不扣；以前存的「扣」只是旧默认值
+  return { v: 3, asTable: !old || !(old.v >= 3) || old.asTable !== false, bend };
 }
+const SITE_HOOK = 80; // 现场手写单上的勾长
 const MIN_HOOK = 75; // 规范里弯钩平直段取 10d 和 75 mm 的较大值，翻样软件也这样算
 
 // ---------- 文字 ----------
@@ -119,7 +121,7 @@ function readRow(cell) {
   let pieces;
   if (!edge.segs) {
     warn.push(`${edge.empty ? '没有边角结构' : `边角结构"${cell.edges}"看不懂`}，按表上下料，没扣弯曲`);
-    pieces = lines.map((l) => ({ table: l.len, outer: l.len, times: l.times, bends: [], shape: '形状不明' }));
+    pieces = lines.map((l) => ({ table: l.len, outer: l.len, times: l.times, bends: [], shape: '形状不明', path: null }));
   } else {
     const groups = [[]];
     for (const s of edge.segs) { groups[groups.length - 1].push(s); if (s.joint) groups.push([]); }
@@ -142,8 +144,10 @@ function readRow(cell) {
       const outer = add(lens), times = segs.length === 1 ? segs[0].times : line ? line.times : 1;
       if (line && Math.abs(outer - line.len) > 0.5) warn.push(`各段加起来是 ${C.num(outer)}，表上写 ${C.num(line.len)}`);
       if (line && line.times !== times) warn.push('下料和边角结构里的段数对不上，按边角结构算');
+      if (segs.some((s, k) => s.nd && lens[k] < SITE_HOOK)) info.push(`勾长按表上 ${C.num(lens[segs.findIndex((s) => s.nd)])} mm 算，现场手写单是 ${SITE_HOOK} mm`);
       const p = { table: line ? line.len : null, outer, times, bends };
       p.shape = shapeText(p, edge.code, lens);
+      p.path = bends.length === lens.length - 1 ? { lens, bends, code: edge.code } : null; // 画简图用
       return p;
     });
     if (pieces.some((p) => p.outer <= 0)) return fail('长度是 0');
@@ -226,16 +230,18 @@ function toList(items, opt) {
 function readFile(XLSX, data) {
   const wb = XLSX.read(data, { type: 'array', cellFormula: false, cellHTML: false, sheetRows: 5000 });
   const items = [], plain = [];
+  let title = '';
   let found = false;
   for (const n of wb.SheetNames) {
     const s = wb.Sheets[n];
     if (!s || !s['!ref']) continue;
     const rows = XLSX.utils.sheet_to_json(s, { header: 1, raw: true, defval: null, blankrows: true });
+    for (const r of rows.slice(0, 10)) for (const v of r) title = title || (/^\s*构件\s*[:：]\s*(.+)$/.exec(clean(v)) || [])[1] || '';
     const got = readTable(rows, XLSX.utils.decode_range(s['!ref']).s.r + 1);
     if (got) { found = true; for (const it of got) items.push(wb.SheetNames.length > 1 ? { ...it, sheet: fixText(n) } : it); }
     else for (const r of rows) if (r.some((v) => clean(v))) plain.push(r.map((v) => clean(v).replace(/\s+/g, ' ')).join('\t'));
   }
-  if (found) return { items };
+  if (found) return { items, title };
   const text = plain.join('\n');
   return C.readList(text, []).count ? { text } : {};
 }

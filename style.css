@@ -60,13 +60,18 @@ input::placeholder, textarea::placeholder { color: #7f8b93; }
 .wide input { flex: 1; width: 0; }
 #remnant { flex: 0 1 110px; margin-left: auto; }
 
+/* 扣弯曲开关：录入页和预览页是同一个设置 */
+.bendRow { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.bendRow small { flex: 1; font-size: 13px; line-height: 1.35; color: #aab4bb; }
+.bendBtn { flex: none; min-width: 132px; min-height: 48px; padding: 0 16px; border: 1.5px solid #56626b; border-radius: 12px; background: #2a3238; font-weight: 600; }
+.bendBtn[aria-pressed=true] { border-color: #ffd400; background: #ffd400; color: #14181c; }
+
 /* 导入预览 */
 #fileName { font-weight: 600; overflow-wrap: anywhere; }
 #found { font-size: 14px; color: #aab4bb; }
 #nextBad, #bendReset { min-height: 44px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: 12px; background: #2a3238; font-weight: 600; }
 #nextBad { color: #ff9d8a; }
 input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; padding: 0; accent-color: #00a86b; }
-.switch { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 8px; padding: 0 4px; }
 #bendBox { padding: 0 4px; color: #aab4bb; font-size: 14px; }
 #bendBox summary { min-height: 44px; line-height: 44px; font-size: 16px; color: #f2f4f5; cursor: pointer; }
 #bends { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 8px; }
@@ -88,6 +93,26 @@ input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; padding
 .item.off .size, .item.off h3 { opacity: .5; }
 .item.warned { border-color: #8a7600; }
 .item.blocked { border-color: #ff9d8a; }
+
+/* 下料单：照现场手写单的样子 */
+#tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 14px; padding: 4px; border-radius: 12px; background: #1d2328; }
+#tabs button { min-height: 44px; border: 0; border-radius: 9px; background: none; color: #aab4bb; font-weight: 600; }
+#tabs [aria-selected=true] { background: #3a444c; color: #fff; }
+.zone { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: #aab4bb; }
+.zone input { flex: 1; font-size: 20px; font-weight: 700; }
+.sheet .about { font-size: 14px; color: #aab4bb; overflow-wrap: anywhere; }
+.sheet .rows { margin-top: 10px; font-size: 19px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.sheet .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 1em; padding: 12px 0; border-top: 1px solid #2a3238; break-inside: avoid; }
+.sheet .dias { min-width: 2.6em; font-weight: 700; }
+.sheet .dias div { display: flex; align-items: center; gap: .3em; }
+.sheet .dias div + div { margin-top: .15em; }
+.sheet .dias + .many { padding: .25em 0 .25em .5em; border: 2px solid currentColor; border-right: 0; border-radius: 6px 0 0 6px; }
+.sheet .ring { display: inline-grid; place-items: center; min-width: 2.3em; height: 1.75em; padding: 0 .35em; border: 1.5px solid currentColor; border-radius: 1em; font-size: .8em; font-weight: 600; }
+.sheet .size { white-space: nowrap; font-weight: 600; }
+.sheet svg { flex: none; max-width: 100%; margin-left: auto; overflow: visible; }
+.sheet .many > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1em; }
+.sheet .many { flex: 1; }
+.sheet .none { margin-left: auto; font-size: .75em; color: #aab4bb; }
 
 /* 方案 */
 .plan + .plan { margin-top: 28px; padding-top: 20px; border-top: 1px solid #2a3238; }
@@ -135,6 +160,13 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #00a86b
   body.plan-view > * { display: none !important; }
   body.plan-view > #paper { display: block !important; }
 }
+#paper .sheet .about { font-size: 11pt; color: #000; }
+#paper .sheet h1 { font-size: 24pt; }
+#paper .sheet .rows { margin-top: 3mm; font-size: 15.5pt; }
+#paper .sheet .line { padding: 1.4mm 0; border-top: 0.75pt solid #999; }
+#paper .sheet .none { color: #000; }
+#paper #paperPlan { break-before: page; }
+body.sheet-only #paperPlan { display: none; }
 #paper section { max-width: none; padding: 0; }
 #paper .keep { break-inside: avoid; }
 #paper h1 { font-size: 17pt; line-height: 1.3; }

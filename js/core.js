@@ -31,7 +31,7 @@ const meters = (mm) => `${num(mm / 1000, 4)} 米`;
 /** 合计用，保留到厘米以下一位 */
 const metersSum = (mm) => `${num(mm / 1000, 3)} 米`;
 const percent = (v) => `${(Math.floor(v * 10000) / 100).toFixed(2)}%`;
-const diaName = (d) => (d ? `Φ${d}` : '');
+const diaName = (d, grade = '') => (d ? `${grade || 'Φ'}${d}` : '');
 
 // ---------- 读料单文字 ----------
 const DIAMETERS = [4, 5, 6, 6.5, 7, 8, 9, 10, 12, 14, 15, 16, 18, 20, 22, 25, 28, 30, 32, 36, 40, 50];
@@ -46,6 +46,7 @@ function cells(line) {
     return { table: true, list: t.split('\t').map((c) => c.trim().replace(/(\d),(?=\d{3}(\D|$))/g, '$1')) };
   }
   t = t.replace(new RegExp(`([${PHI}]|直径)[\\s:]+(?=\\d)`, 'g'), '$1')
+    .replace(/^\s*([A-Ha-h])\s+(?=\d)/, '$1')
     .replace(/(\d)\s+(mm|毫米|米|m|根|支)(?=[\s,、;|]|$)/gi, '$1$2')
     .replace(/(\d(?:mm|毫米|米|m)?)\s*[×xX*✕]\s*(?=\d)/g, '$1 ');
   const split = (x) => x.split(/[\s,、;|]+/).filter(Boolean);
@@ -57,9 +58,13 @@ function cells(line) {
   }
   return { table: false, list };
 }
+const GRADES = { HPB300: 'A', HRB335: 'B', HRB400: 'C', HRB500: 'D' };
+/** 「A16」「Φ25」「HRB400Φ25」→ { dia, grade }；没写级别时 grade 是空的。 */
 function parseDia(text) {
-  const m = new RegExp(`^(?:HRBF?\\d{3}E?|HPB\\d{3})?(?:直径|[${PHI}]|[A-F])?:?(\\d+(?:\\.\\d+)?)(?:mm|毫米)?$`, 'i').exec(text);
-  return m ? Number(m[1]) : null;
+  const m = new RegExp(`^(HRBF?\\d{3}E?|HPB\\d{3})?(?:直径|[${PHI}]|([A-H]))?:?(\\d+(?:\\.\\d+)?)(?:mm|毫米)?$`, 'i').exec(text);
+  if (!m) return null;
+  const name = (m[1] || '').toUpperCase().replace(/^HRBF/, 'HRB').replace(/E$/, '');
+  return { dia: Number(m[3]), grade: (m[2] || '').toUpperCase() || GRADES[name] || '' };
 }
 
 /**
@@ -104,16 +109,17 @@ function readList(text, stocks) {
       } else return fail('只有 1 项，应该是直径、长度、根数');
     }
 
-    let d = 0;
+    let d = 0, grade = '';
     if (dia === '') { // 表格里合并的单元格，复制出来下面几行是空的
       if (!last) return fail('没写直径');
-      d = last;
-      notes.push({ line, text: `没写直径，按上面的 Φ${d} 算` });
+      ({ dia: d, grade } = last);
+      notes.push({ line, text: `没写直径，按上面的 ${diaName(d, grade)} 算` });
     } else if (dia !== undefined) {
-      d = parseDia(dia);
-      if (d === null) return fail(`直径"${dia}"看不懂`);
+      const got = parseDia(dia);
+      if (!got) return fail(`直径"${dia}"看不懂`);
+      ({ dia: d, grade } = got);
       if (!DIAMETERS.includes(d)) return fail(`没有 Φ${d} 这种直径，顺序应该是直径、长度、根数`);
-      last = d;
+      last = got;
     }
     if (!len) return fail('没写长度');
     const plain = /^\d+(\.\d+)?$/.test(len);
@@ -127,19 +133,20 @@ function readList(text, stocks) {
     }
     if (mm < 100) notes.push({ line, text: `长度只有 ${num(mm)} mm，按米填请写成 ${num(mm)}.0`, warn: true });
     else if (plain && mm !== Number(len)) notes.push({ line, text: `${len} 按米算，= ${num(mm)} mm` });
-    items.push({ line, dia: d, length: mm, qty: n });
+    items.push({ line, dia: d, grade, length: mm, qty: n });
   });
   // 有的行写了直径、有的没写，多半是漏了
   if (items.some((i) => i.dia)) for (const i of items) if (!i.dia) errors.push({ line: i.line, text: '没写直径' });
   errors.sort((a, b) => a.line - b.line);
   const groups = new Map();
   for (const i of items) {
-    if (!groups.has(i.dia)) groups.set(i.dia, []);
-    groups.get(i.dia).push({ length: i.length, qty: i.qty });
+    const key = i.grade + i.dia; // 级别不同的分开算
+    if (!groups.has(key)) groups.set(key, { dia: i.dia, grade: i.grade, pieces: [] });
+    groups.get(key).pieces.push({ length: i.length, qty: i.qty });
   }
   return {
     errors, notes, count: items.reduce((t, i) => t + i.qty, 0),
-    groups: [...groups].map(([dia, pieces]) => ({ dia, pieces })).sort((a, b) => b.dia - a.dia),
+    groups: [...groups.values()].sort((a, b) => b.dia - a.dia || (a.grade < b.grade ? -1 : 1)),
   };
 }
 
@@ -159,8 +166,8 @@ function verdict(r) {
 
 function planText(results, opt) {
   const out = ['【钢筋下料方案】'];
-  for (const { dia, result: r } of results) {
-    if (results.length > 1 || dia) out.push('', `■ ${diaName(dia) || '未分直径'}`);
+  for (const { dia, grade, result: r } of results) {
+    if (results.length > 1 || dia) out.push('', `■ ${diaName(dia, grade) || '未分直径'}`);
     out.push(`共 ${r.totalBars} 根：${barsText(r)}`);
     r.patterns.forEach((p, i) => out.push(
       `${i + 1}. ${meters(p.stock)} × ${p.count} 根：${p.cuts.map((c) => num(c)).join(' + ')}，余 ${num(p.remnant)}${p.reusable ? '（可用）' : ''}`));
@@ -172,7 +179,7 @@ function planText(results, opt) {
   return out.join('\n');
 }
 
-const api = { parseLength, parseKerf, parseQty, readList, parseStocks, planText, barsText, verdict, meters, metersSum, percent, num, diaName };
+const api = { DIAMETERS, parseDia, parseLength, parseKerf, parseQty, readList, parseStocks, planText, barsText, verdict, meters, metersSum, percent, num, diaName };
 root.RebarCore = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

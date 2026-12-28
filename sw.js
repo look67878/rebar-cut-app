@@ -1,10 +1,11 @@
 // 离线缓存。公开网站的 VERSION 由 tools/deploy_pages.py 按内容自动填。
-const VERSION = '2596d0465e28';
+const VERSION = '2228c412fb80';
 // 同一个 github.io 域名下的网站共用缓存空间，所以带前缀，只清理自己的
 const PREFIX = 'rebar-cut-';
 const CACHE = PREFIX + VERSION;
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/app.js', 'js/core.js', 'js/solver.js', 'js/viewport.js', 'js/worker.js'];
+  'js/app.js', 'js/core.js', 'js/import.js', 'js/solver.js', 'js/viewport.js', 'js/worker.js',
+  'vendor/xlsx.full.min.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE)

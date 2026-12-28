@@ -36,7 +36,7 @@ function selectLine(n) {
 function check(all = false) {
   const read = C.readList(job.text, activeStocks());
   const typing = !all && document.activeElement === list ? list.value.slice(0, list.selectionStart).split('\n').length : 0;
-  $('summary').textContent = read.groups.map((g) => `${C.diaName(g.dia) || '未分直径'}：${g.pieces.length} 种 ${g.pieces.reduce((t, p) => t + p.qty, 0)} 根`).join('，');
+  $('summary').textContent = read.groups.map((g) => `${C.diaName(g.dia, g.grade) || '未分直径'}：${g.pieces.length} 种 ${g.pieces.reduce((t, p) => t + p.qty, 0)} 根`).join('，');
   const show = [...read.errors.filter((e) => e.line !== typing).map((e) => ({ ...e, error: true })), ...read.notes];
   const rows = show.slice(0, 6).map((n) => el('li', {}, el('button', {
     type: 'button', className: n.error ? 'error' : n.warn ? 'warn' : '', textContent: `第 ${n.line} 行：${n.text}`, onclick: () => selectLine(n.line),
@@ -110,6 +110,122 @@ for (const k of ['stock', 'other', 'kerf', 'remnant']) {
 }
 $('otherBox').hidden = job.stock !== 'other';
 
+// ---------- 导入 Excel 配料表 ----------
+const I = RebarImport;
+const BEND_KEY = 'rebar-cut-bend';
+const bendOpt = { asTable: false, bend: { ...I.BEND } };
+try {
+  const old = JSON.parse(localStorage.getItem(BEND_KEY)) || {};
+  bendOpt.asTable = old.asTable === true;
+  for (const a of Object.keys(I.BEND)) if (old.bend && old.bend[a] >= 0 && old.bend[a] <= 10) bendOpt.bend[a] = Number(old.bend[a]);
+} catch { /* 没有存过 */ }
+const saveBend = () => { try { localStorage.setItem(BEND_KEY, JSON.stringify(bendOpt)); } catch { /* 无痕模式 */ } };
+let items = [];
+
+function loadXlsx() { // 约 1 MB，用到时才载入；离线缓存里已经有
+  return window.XLSX ? Promise.resolve() : new Promise((done, fail) => {
+    document.head.append(el('script', { src: 'vendor/xlsx.full.min.js', onload: done, onerror: (e) => { e.target.remove(); fail(new Error('xlsx')); } }));
+  });
+}
+$('pick').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => {
+  const file = $('file').files[0];
+  if (!file || busy) return;
+  busy = true; document.body.classList.add('busy');
+  status('正在读文件…');
+  try {
+    if (file.size > 20e6) throw new Error('size');
+    const data = new Uint8Array(await file.arrayBuffer());
+    await loadXlsx();
+    const got = I.readFile(XLSX, data);
+    if (got.items && got.items.length) {
+      items = got.items;
+      $('fileName').textContent = file.name;
+      drawBends(); drawItems();
+      show('preview');
+      history.pushState({ view: 'preview' }, '');
+      drawCount();
+    } else if (got.text) replaceList(got.text, '已导入，请核对一遍');
+    else status('没找到配料表：要有"级别直径""下料""根数"这几列的表头', true);
+  } catch (e) {
+    console.error(e);
+    status(e.message === 'size' ? '文件超过 20 MB，太大了' : e.message === 'xlsx' ? '读表程序没有下载成功，请联网再试' : '这个文件打不开，请确认是 xls 或 xlsx', true);
+  } finally {
+    $('file').value = ''; // 同一个文件可以再选一次
+    busy = false; document.body.classList.remove('busy');
+  }
+});
+
+function drawBends() {
+  $('asTable').checked = bendOpt.asTable;
+  $('bendBox').hidden = bendOpt.asTable;
+  $('bends').replaceChildren(...Object.keys(I.BEND).map((a) => {
+    const f = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: bendOpt.bend[a], oninput: (e) => {
+      const v = Number(e.target.value.replace(/[，,。]/g, '.'));
+      const good = e.target.value.trim() !== '' && v >= 0 && v <= 10;
+      e.target.style.borderColor = good ? '' : '#ff9d8a';
+      if (!good) return status(`${a}° 请填 0 到 10 的数，现在仍按 ${bendOpt.bend[a]}d 算`, true);
+      bendOpt.bend[a] = v; saveBend(); drawItems(); drawCount();
+    } });
+    return el('label', {}, el('span', { textContent: `${a}°` }), f, 'd');
+  }));
+}
+$('asTable').addEventListener('change', (e) => { bendOpt.asTable = e.target.checked; $('bendBox').hidden = bendOpt.asTable; saveBend(); drawItems(); drawCount(); });
+$('bendReset').addEventListener('click', () => { bendOpt.bend = { ...I.BEND }; saveBend(); drawBends(); drawItems(); drawCount(); });
+
+function drawItems() {
+  const out = [];
+  let last = null;
+  for (const it of items) {
+    const group = [it.sheet, it.group].filter(Boolean).join(' / ');
+    if (group !== last && group) {
+      out.push(el('h2', { textContent: group }));
+      if (it.groupNote) out.push(el('p', { textContent: it.groupNote }));
+    }
+    last = group;
+    const bad = it.block.length > 0, len = I.cutLength(it, bendOpt), max = Math.max(0, ...activeStocks());
+    const warn = bad ? [] : [...it.warn];
+    if (!bad && max && len > max) warn.push(`超过 ${C.meters(max)}，不能直接截，需要搭接或焊接`);
+    const card = el('label', { className: `item${bad ? ' blocked' : warn.length ? ' warned' : ''}${it.on ? '' : ' off'}` });
+    const box = el('input', { type: 'checkbox', checked: it.on, disabled: bad, onchange: () => { it.on = box.checked; card.classList.toggle('off', !it.on); drawCount(); } });
+    const size = el('p', { className: 'size' });
+    if (bad) size.append(it.table ? `表上 ${C.num(it.table)}` : '没有长度', `，${it.qty} 根`);
+    else {
+      size.append(`${C.num(len)} × ${it.qty} 根`);
+      size.append(el('small', { textContent: it.table === null ? '' : len === it.table ? '（和表上一样）' : `（表上 ${C.num(it.table)}${bendOpt.asTable || !it.bends.length ? '' : `，扣弯 ${C.num(it.outer - len)}`}）` }));
+    }
+    card.append(box, el('div', {},
+      el('h3', { textContent: it.name }, el('span', { textContent: C.diaName(it.dia, it.grade) })),
+      size, el('p', { textContent: `${it.shape}。第 ${it.row} 行` }),
+      ...it.block.map((t) => el('p', { className: 'bad', textContent: `不能导入：${t}` })),
+      ...warn.map((t) => el('p', { className: 'warn', textContent: t })),
+      ...it.info.map((t) => el('p', { textContent: t })),
+      ...(it.remark ? [el('p', { className: 'remark', textContent: `备注：${it.remark}` })] : [])));
+    out.push(card);
+  }
+  $('items').replaceChildren(...out);
+}
+function drawCount() {
+  const bad = items.filter((i) => i.block.length).length, on = items.filter((i) => i.on);
+  $('found').textContent = `读到 ${items.length} 项${bad ? `，其中 ${bad} 项不能导入` : ''}。不要的去掉勾。`;
+  $('nextBad').hidden = !document.querySelector('.blocked, .warned');
+  $('accept').disabled = !on.length;
+  status(`已选 ${on.length} 项，${on.reduce((t, i) => t + i.qty, 0)} 根`);
+}
+let badAt = -1;
+$('nextBad').addEventListener('click', () => {
+  const all = document.querySelectorAll('.blocked, .warned');
+  badAt = (badAt + 1) % all.length;
+  all[badAt].scrollIntoView({ block: 'center', behavior: 'smooth' });
+});
+$('cancel').addEventListener('click', () => history.back());
+$('accept').addEventListener('click', () => {
+  const t = I.toList(items, bendOpt);
+  show('input');
+  history.back();
+  replaceList(t, `已填进料单，要截 ${C.readList(t, activeStocks()).count} 根`);
+});
+
 // ---------- 计算 ----------
 let worker = null;
 function runSolver(data) {
@@ -146,12 +262,12 @@ $('solve').addEventListener('click', async () => {
       status(n > 1 ? `正在计算 ${results.length + 1}/${n}…` : '正在计算…');
       const result = await runSolver({ pieces: g.pieces, stocks, kerf, minRemnant, timeMs: Math.max(1200, Math.min(3000, 9000 / n)) });
       if (!result.ok) throw new Error(result.error);
-      results.push({ dia: g.dia, result });
+      results.push({ dia: g.dia, grade: g.grade, result });
     }
     text = C.planText(results, { kerf });
     drawPlan(results, { kerf, minRemnant });
-    show(true);
-    history.pushState({ plan: true }, '');
+    show('output');
+    history.pushState({ view: 'output' }, '');
     status('');
   } catch (e) {
     console.error(e);
@@ -164,13 +280,13 @@ $('solve').addEventListener('click', async () => {
 // ---------- 方案 ----------
 function drawPlan(results, { kerf, minRemnant }) {
   $('total').textContent = results.reduce((t, r) => t + r.result.totalBars, 0);
-  $('output').replaceChildren(...results.map(({ dia, result: r }) => {
+  $('output').replaceChildren(...results.map(({ dia, grade, result: r }) => {
     const facts = [['原材总长', C.metersSum(r.totalStock)], ['需要总长', C.metersSum(r.required)],
       ['总损耗', C.metersSum(r.waste)], ['利用率', C.percent(r.utilization)], ['理论下限', C.metersSum(r.lowerBound)]];
     if (kerf) facts.push(['其中锯缝', C.metersSum(r.kerfLoss)]);
     if (minRemnant) facts.push(['可用余料', C.metersSum(r.reusable)], ['废料', C.metersSum(r.scrap)]);
     const title = el('h2');
-    if (results.length > 1 || dia) title.append(el('small', { textContent: `${C.diaName(dia) || '未分直径'}，共 ${r.totalBars} 根` }));
+    if (results.length > 1 || dia) title.append(el('small', { textContent: `${C.diaName(dia, grade) || '未分直径'}，共 ${r.totalBars} 根` }));
     title.append(...r.bars.filter((b) => b.count).map((b) => el('div', { textContent: `${C.meters(b.stock)} × ${b.count} 根` })));
     return el('div', { className: 'plan' }, title,
       el('p', { className: `verdict${r.optimal ? '' : ' near'}`, textContent: C.verdict(r) }),
@@ -184,14 +300,16 @@ function drawPlan(results, { kerf, minRemnant }) {
       })));
   }));
 }
-function show(plan) {
-  $('input').hidden = $('navInput').hidden = plan;
-  $('output').hidden = $('navOutput').hidden = $('totalBox').hidden = !plan;
+function show(view) {
+  $('input').hidden = $('navInput').hidden = view !== 'input';
+  $('preview').hidden = $('navPreview').hidden = view !== 'preview';
+  $('output').hidden = $('navOutput').hidden = $('totalBox').hidden = view !== 'output';
   $('main').scrollTop = 0;
-  if (!plan) changed();
+  badAt = -1;
+  if (view === 'input') changed();
 }
 $('back').addEventListener('click', () => history.back());
-addEventListener('popstate', () => { if (!$('output').hidden) show(false); }); // 手机返回键也回到料单
+addEventListener('popstate', () => { if ($('input').hidden) show('input'); }); // 手机返回键也回到料单
 
 $('copy').addEventListener('click', async () => {
   let ok = false;
@@ -229,7 +347,7 @@ if ('serviceWorker' in navigator && isSecureContext && location.protocol !== 'fi
   // 新版接管后刷新；料单已存在手机里，不会丢。正在看方案或打字时不打断
   if (navigator.serviceWorker.controller) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!busy && $('output').hidden && !document.activeElement?.matches('input, textarea')) location.reload();
+      if (!busy && !$('input').hidden && !document.activeElement?.matches('input, textarea')) location.reload();
     });
   }
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('离线缓存不可用', e));
@@ -237,4 +355,4 @@ if ('serviceWorker' in navigator && isSecureContext && location.protocol !== 'fi
 
 fitToScreen(document.body);
 changed();
-if (history.state?.plan) history.replaceState(null, '');
+if (history.state?.view) history.replaceState(null, '');

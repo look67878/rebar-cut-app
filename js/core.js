@@ -33,36 +33,120 @@ const metersSum = (mm) => `${num(mm / 1000, 3)} 米`;
 const percent = (v) => `${(Math.floor(v * 10000) / 100).toFixed(2)}%`;
 const diaName = (d) => (d ? `Φ${d}` : '');
 
-/**
- * 检查料单。rows: {len, qty, dia}（文字）。
- * 返回每行的提示，以及按直径分好的 groups。
- */
-function readRows(rows, stocks) {
-  const max = Math.max(0, ...stocks), groups = new Map(), notes = [];
-  let bad = 0, count = 0;
-  for (const r of rows) {
-    const noLen = !half(r.len), noQty = !half(r.qty);
-    const mm = parseLength(r.len), qty = parseQty(r.qty);
-    let text = '', error = false, warn = false;
-    if (!noLen && mm === null) { text = '长度看不懂，请填毫米（2350）或米（2.35）'; error = true; }
-    else if (mm !== null && max && mm > max) {
-      text = `${num(mm)} mm 超过最长的定尺 ${meters(max)}，不能直接截，需要搭接或焊接`; error = true;
-    } else if (!noQty && qty === null) { text = '根数请填 1 到 99999 的整数'; error = true; }
-    else if (noLen !== noQty) { text = noLen ? '还没填长度' : `= ${num(mm)} mm，还没填根数`; error = true; }
-    else if (mm !== null) {
-      text = `= ${num(mm)} mm（${meters(mm)}）`;
-      if (mm < 100) { text += '，很短，按米填请写成 3.0'; warn = true; }
-    }
-    if (error) bad++;
-    else if (mm !== null) {
-      count += qty;
-      if (!groups.has(r.dia)) groups.set(r.dia, []);
-      groups.get(r.dia).push({ length: mm, qty });
-    }
-    notes.push({ text, error, warn });
+// ---------- 读料单文字 ----------
+const DIAMETERS = [4, 5, 6, 6.5, 7, 8, 9, 10, 12, 14, 15, 16, 18, 20, 22, 25, 28, 30, 32, 36, 40, 50];
+const PHI = 'ΦφϕØø⌀∅фФ';
+const UNIT = /^[([]?(mm|m|毫米|米|根|支)[)\]]?$/i;
+const COLUMNS = [['dia', /直径|规格|型号/], ['len', /长度|下料长|尺寸|^长/], ['qty', /根数|数量|支数|件数/]];
+
+/** 一行拆成几格。有 Tab 就是表格复制来的，空格子要留着。 */
+function cells(line) {
+  let t = line.normalize('NFKC').replace(/[\u200b\ufeff]/g, '');
+  if (t.includes('\t')) {
+    return { table: true, list: t.split('\t').map((c) => c.trim().replace(/(\d),(?=\d{3}(\D|$))/g, '$1')) };
   }
-  const list = [...groups].map(([dia, pieces]) => ({ dia, pieces })).sort((a, b) => (a.dia || 0) - (b.dia || 0));
-  return { notes, bad, count, groups: list };
+  t = t.replace(new RegExp(`([${PHI}]|直径)[\\s:]+(?=\\d)`, 'g'), '$1')
+    .replace(/(\d)\s+(mm|毫米|米|m|根|支)(?=[\s,、;|]|$)/gi, '$1$2')
+    .replace(/(\d(?:mm|毫米|米|m)?)\s*[×xX*✕]\s*(?=\d)/g, '$1 ');
+  const split = (x) => x.split(/[\s,、;|]+/).filter(Boolean);
+  let list = split(t);
+  // 「25 11,250 12」里的逗号是千位分隔
+  if (list.length > 3 && /\s/.test(t.trim())) {
+    const joined = split(t.replace(/(^|\s)(\d{1,3}(?:,\d{3})+)(?=\s|$)/g, (m) => m.replace(/,/g, '')));
+    if (joined.length === 3) list = joined;
+  }
+  return { table: false, list };
+}
+function parseDia(text) {
+  const m = new RegExp(`^(?:HRBF?\\d{3}E?|HPB\\d{3})?(?:直径|[${PHI}]|[A-F])?:?(\\d+(?:\\.\\d+)?)(?:mm|毫米)?$`, 'i').exec(text);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * 读整张料单，每行「直径 长度 根数」。
+ * errors 要改了才能算；notes 只是提醒。line 从 1 数起，空行也算一行。
+ */
+function readList(text, stocks) {
+  const max = Math.max(0, ...stocks), errors = [], notes = [], items = [];
+  let cols = null, inMeters = false, last = null;
+  String(text ?? '').split(/\r\n|\r|\n/).forEach((raw, k) => {
+    const line = k + 1, fail = (msg) => errors.push({ line, text: msg });
+    if (!raw.trim()) return;
+    let { table, list } = cells(raw);
+    if (!list.some(Boolean)) return;
+    // 表头：认出各列的顺序
+    if (!list.some((c) => /^\d/.test(c)) && COLUMNS.some(([, re]) => re.test(raw))) {
+      if (!table) list = list.filter((c) => !UNIT.test(c));
+      const found = {};
+      for (const [key, re] of COLUMNS) { const i = list.findIndex((c) => re.test(c)); if (i >= 0) found[key] = i; }
+      if (found.len === undefined || found.qty === undefined) return fail('表头里要有"长度"和"根数"两列');
+      cols = found;
+      inMeters = /[(\[\s/](m|米)[)\]]?$/i.test(list[found.len]);
+      return;
+    }
+    if (/^(合计|总计|小计|共计)/.test(list.find(Boolean))) { notes.push({ line, text: '是合计，没有算进去' }); return; }
+
+    let dia, len, qty;
+    const place = cols && (table || list.length === Object.keys(cols).length) ? cols : null;
+    if (place) {
+      dia = place.dia === undefined ? undefined : list[place.dia] || '';
+      len = list[place.len] || ''; qty = list[place.qty] || '';
+    } else {
+      while (list.length && !list[list.length - 1]) list.pop();
+      while (list.length > 3 && !/\d/.test(list[list.length - 1])) list.pop(); // 行尾的备注
+      if (list.length > 3) return fail(`有 ${list.length} 项，应该只有直径、长度、根数 3 项`);
+      if (list.length === 3) [dia, len, qty] = list;
+      else if (list.length === 2) {
+        // 只有两项：第一项像长度就当没写直径，像直径就是漏了根数
+        const first = parseLength(list[0]);
+        if (first !== null && first >= 100) [len, qty] = list;
+        else return fail('只有 2 项，应该是直径、长度、根数');
+      } else return fail('只有 1 项，应该是直径、长度、根数');
+    }
+
+    let d = 0;
+    if (dia === '') { // 表格里合并的单元格，复制出来下面几行是空的
+      if (!last) return fail('没写直径');
+      d = last;
+      notes.push({ line, text: `没写直径，按上面的 Φ${d} 算` });
+    } else if (dia !== undefined) {
+      d = parseDia(dia);
+      if (d === null) return fail(`直径"${dia}"看不懂`);
+      if (!DIAMETERS.includes(d)) return fail(`没有 Φ${d} 这种直径，顺序应该是直径、长度、根数`);
+      last = d;
+    }
+    if (!len) return fail('没写长度');
+    const plain = /^\d+(\.\d+)?$/.test(len);
+    const mm = parseLength(inMeters && plain ? `${len}m` : len);
+    if (mm === null) return fail(`长度"${len}"看不懂`);
+    if (!qty) return fail('没写根数');
+    const n = parseQty(qty.replace(/^[×xX*]/, '').replace(/(根|支|件)$/, '').replace(/\.0+$/, ''));
+    if (n === null) return fail(`根数"${qty}"不对，要填 1 到 99999 的整数`);
+    if (max && mm > max) {
+      return fail(`${num(mm)} mm 超过 ${meters(max)}，不能直接截，${max < 12000 && mm <= 12000 ? '请改用 12 米原料，或搭接、焊接' : '需要搭接或焊接'}`);
+    }
+    if (mm < 100) notes.push({ line, text: `长度只有 ${num(mm)} mm，按米填请写成 ${num(mm)}.0`, warn: true });
+    else if (plain && mm !== Number(len)) notes.push({ line, text: `${len} 按米算，= ${num(mm)} mm` });
+    items.push({ line, dia: d, length: mm, qty: n });
+  });
+  // 有的行写了直径、有的没写，多半是漏了
+  if (items.some((i) => i.dia)) for (const i of items) if (!i.dia) errors.push({ line: i.line, text: '没写直径' });
+  errors.sort((a, b) => a.line - b.line);
+  const groups = new Map();
+  for (const i of items) {
+    if (!groups.has(i.dia)) groups.set(i.dia, []);
+    groups.get(i.dia).push({ length: i.length, qty: i.qty });
+  }
+  return {
+    errors, notes, count: items.reduce((t, i) => t + i.qty, 0),
+    groups: [...groups].map(([dia, pieces]) => ({ dia, pieces })).sort((a, b) => b.dia - a.dia),
+  };
+}
+
+/** 自己填的定尺，几种用空格隔开。看不懂返回 null。 */
+function parseStocks(text) {
+  const list = String(text ?? '').normalize('NFKC').split(/[\s,、;+]+/).filter(Boolean).map(parseLength);
+  return list.length && list.every((v) => v !== null && v >= 1000 && v <= 100000) ? [...new Set(list)].sort((a, b) => a - b) : null;
 }
 
 const barsText = (r) => r.bars.filter((b) => b.count).map((b) => `${meters(b.stock)} × ${b.count} 根`).join('，');
@@ -76,7 +160,7 @@ function verdict(r) {
 function planText(results, opt) {
   const out = ['【钢筋下料方案】'];
   for (const { dia, result: r } of results) {
-    if (results.length > 1 || dia) out.push('', `■ ${diaName(dia) || '未填直径'}`);
+    if (results.length > 1 || dia) out.push('', `■ ${diaName(dia) || '未分直径'}`);
     out.push(`共 ${r.totalBars} 根：${barsText(r)}`);
     r.patterns.forEach((p, i) => out.push(
       `${i + 1}. ${meters(p.stock)} × ${p.count} 根：${p.cuts.map((c) => num(c)).join(' + ')}，余 ${num(p.remnant)}${p.reusable ? '（可用）' : ''}`));
@@ -84,11 +168,11 @@ function planText(results, opt) {
     if (r.reusable) out.push(`损耗里有 ${metersSum(r.reusable)} 是可用余料`);
     out.push(verdict(r));
   }
-  out.push('', `单位 mm${opt.kerf ? `，锯口 ${num(opt.kerf)}` : ''}`);
+  out.push('', `单位 mm${opt.kerf ? `，锯缝 ${num(opt.kerf)}` : ''}`);
   return out.join('\n');
 }
 
-const api = { parseLength, parseKerf, parseQty, readRows, planText, barsText, verdict, meters, metersSum, percent, num, diaName };
+const api = { parseLength, parseKerf, parseQty, readList, parseStocks, planText, barsText, verdict, meters, metersSum, percent, num, diaName };
 root.RebarCore = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

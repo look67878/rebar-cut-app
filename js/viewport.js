@@ -5,7 +5,7 @@ function fitToScreen(el) {
     const v = window.visualViewport, sw = screen.width, sh = screen.height;
     let h = v && v.scale <= 1.01 ? Math.min(innerHeight, v.height || innerHeight) : innerHeight;
     if (matchMedia('(pointer: coarse)').matches && sw && sh) {
-      h = Math.min(h, innerWidth > innerHeight && matchMedia('(orientation: landscape)').matches && !document.activeElement?.matches('input')
+      h = Math.min(h, innerWidth > innerHeight && matchMedia('(orientation: landscape)').matches && !document.activeElement?.matches('input, textarea')
         ? Math.min(sw, sh) : Math.max(sw, sh));
     }
     el.style.height = `${Math.floor(h)}px`;

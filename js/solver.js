@@ -365,6 +365,26 @@ function exact(P, d, y, T, deadline) {
   return stop || !sure ? undefined : null;
 }
 
+// ---------- 局部重排：抽出一部分料，看能不能用更短的总长截出来 ----------
+// 大料单整体穷举太慢，抽出十来根再穷举就很快；浪费多的截法更容易被抽中
+function repack(P, d, y, plan, step, rng, deadline) {
+  const cost = (p) => P.L[p.s] - p.a.reduce((t, n, i) => t + n * y[i], 0);
+  const left = plan.map((p) => ({ ...p, rc: cost(p) }));
+  const sub = new Array(d.length).fill(0), size = 5 + Math.floor(rng() * 12);
+  let T = -step, value = 0;
+  for (let k = 0; k < size; k++) {
+    let sum = 0;
+    for (const p of left) if (p.n) sum += (p.rc + step / 20) * Math.sqrt(p.n);
+    let pick = rng() * sum, c = null;
+    for (const p of left) if (p.n) { c = p; pick -= (p.rc + step / 20) * Math.sqrt(p.n); if (pick <= 0) break; }
+    if (!c) break;
+    c.n--; take(sub, c.a, -1); T += P.L[c.s]; value += P.L[c.s] - c.rc;
+  }
+  if (T < value - 1e-3) return null; // 抽出来的浪费还不够省下一档
+  const got = exact(P, sub, y, T, deadline);
+  return got ? normalize(P, left.concat(got)) : null;
+}
+
 // ---------- 总长不超过 T，尽量用少的截法 ----------
 function fewKinds(P, d, y, T, pats, rng, maxKinds) {
   const r = d.slice(), plan = [];
@@ -473,13 +493,23 @@ function solve(job) {
     const p = dive(P, d, lp, pool, k ? rng : null, tDive, total());
     if (p && better(P, p, best)) best = p;
   }
-  const tExact = t0 + budget * 0.8;
-  while (total() > lb && now() < tExact) {
-    const p = exact(P, d, lp.y, lb, tExact);
-    if (p) best = p;
-    else if (p === null) lb = roundUp(L, lb + 1);
-    else break;
+  // 整体穷举：找到就是最优，证明没有就把下限抬高一档
+  const prove = (until) => {
+    while (total() > lb && now() < until) {
+      const p = exact(P, d, lp.y, lb, until);
+      if (p) best = p;
+      else if (p === null) lb = roundUp(L, lb + 1);
+      else break;
+    }
+  };
+  const tExact = t0 + budget * 0.8, step = L.reduce(gcd);
+  prove(Math.min(tExact, now() + budget * 0.08));
+  const tRepack = now() + (tExact - now()) * 0.7;
+  while (total() > lb && now() < tRepack) {
+    const p = repack(P, d, lp.y, best, step, rng, Math.min(tRepack, now() + budget * 0.02));
+    if (p && total() > measure(P, p).total) best = p;
   }
+  prove(tExact);
   best = simplify(P, d, lp.y, best, pool, rng, t0 + budget);
 
   const minRemnant = Math.round((job.minRemnant || 0) * U);

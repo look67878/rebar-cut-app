@@ -22,22 +22,30 @@
 </header>
 <main id="main">
   <section id="input" aria-label="料单">
-    <div id="stocks" role="group" aria-label="原材料定尺"></div>
-    <form id="stockForm" hidden>
-      <input id="stockNew" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="定尺长度，如 10000 或 10.0" aria-label="新的定尺长度">
-      <button type="submit">加上</button>
-    </form>
-    <div class="row head" aria-hidden="true"><span>长度 mm</span><span>根数</span><span>直径</span></div>
-    <div id="rows"></div>
-    <div class="options">
-      <label>锯口损耗<span><input id="kerf" type="text" inputmode="decimal" autocomplete="off" placeholder="0"> mm</span></label>
-      <label>余料多长还能用<span><input id="remnant" type="text" inputmode="decimal" autocomplete="off" placeholder="不算"> mm</span></label>
+    <div class="top">
+      <label for="list">每行：直径 长度 根数<small>用空格隔开，长度单位 mm</small></label>
+      <button id="paste" type="button">粘贴</button>
     </div>
+    <textarea id="list" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="25 11250 12&#10;25 8150 18&#10;20 4720 48"></textarea>
+    <p id="summary"></p>
+    <ul id="problems"></ul>
+    <div class="options">
+      <label>原料
+        <select id="stock">
+          <option value="both">9 米 + 12 米混用</option>
+          <option value="9">只用 9 米</option>
+          <option value="12">只用 12 米</option>
+          <option value="other">其他定尺…</option>
+        </select></label>
+      <label>锯缝<input id="kerf" type="text" inputmode="decimal" autocomplete="off" placeholder="0">mm</label>
+    </div>
+    <label id="otherBox" class="wide" hidden>定尺长度<input id="other" type="text" autocomplete="off" placeholder="如 9000 10000 12000">mm</label>
+    <label class="wide">余料多长还能用<input id="remnant" type="text" inputmode="decimal" autocomplete="off" placeholder="不算">mm</label>
   </section>
   <section id="output" aria-label="截料方案" hidden></section>
 </main>
 <div id="info" hidden>
-  <p>长度填毫米；带小数点的（如 2.35）按米算。不同直径分开计算。料单只存在这台手机上，不会上传。</p>
+  <p>可以直接粘贴 Excel 或微信里的表格。长度填毫米；带小数点的（如 2.35）按米算。不同直径分开计算。料单只存在这台手机上，不会上传。</p>
   <button id="update" type="button">检查更新</button>
 </div>
 <div class="statusbar">
@@ -46,8 +54,7 @@
 </div>
 <nav id="navInput">
   <button id="clear" type="button">清空</button>
-  <button id="solve" class="primary" type="button">计算</button>
-  <button id="add" type="button">加一行</button>
+  <button id="solve" class="primary" type="button">生成排样</button>
 </nav>
 <nav id="navOutput" hidden>
   <button id="back" type="button">改料单</button>

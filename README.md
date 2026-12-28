@@ -1,0 +1,17 @@
+# 钢筋下料 · Rebar Cut
+
+**打开 / Open: https://look67878.github.io/rebar-cut-app/**
+
+填要截的长度和根数，算出用 9 米和 12 米定尺钢筋怎么截最省料。计算在手机上完成，料单不会上传。
+
+- **安装**：安卓用 Chrome 打开，点菜单里的"添加到主屏幕"或"安装应用"；iPhone 用 Safari 打开，点"分享 → 添加到主屏幕"。
+- **离线**：联网打开一次，以后没网也能用。
+- **长度**：填毫米（2350）；带小数点且小于 100 的按米算（2.35）。
+- **直径**：不同直径分开计算。
+- 只有证明了没有更省的截法才显示"最省"，否则显示离理论下限差多少。
+
+下料前请核对一遍长度和根数。
+
+---
+
+A phone web app that finds the least-waste way to cut a list of rebar lengths from 9 m and 12 m stock. It runs entirely on the phone and works offline.

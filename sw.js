@@ -1,5 +1,5 @@
 // 离线缓存。公开网站的 VERSION 由 tools/deploy_pages.py 按内容自动填。
-const VERSION = '674b46a61c7d';
+const VERSION = 'e30cacbbb396';
 // 同一个 github.io 域名下的网站共用缓存空间，所以带前缀，只清理自己的
 const PREFIX = 'rebar-cut-';
 const CACHE = PREFIX + VERSION;

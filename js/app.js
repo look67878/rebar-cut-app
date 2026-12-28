@@ -65,6 +65,27 @@ list.value = job.text;
 list.addEventListener('input', () => { job.text = list.value; changed(); });
 list.addEventListener('blur', () => check());
 
+// 拖右下角改高度，手指和鼠标都行；最高到拖动角还看得见为止，不然就拖不回来了
+const grip = $('grip');
+const setHeight = (h) => {
+  const main = $('main'), top = list.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+  list.style.height = `${Math.round(Math.max(116, Math.min(h, Math.max(190, main.clientHeight - top - 12))))}px`;
+};
+let drag = null;
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  e.preventDefault(); // 不抢焦点，手机键盘不会跳
+  grip.setPointerCapture(e.pointerId);
+  grip.classList.add('on');
+  drag = { y: e.clientY, h: list.offsetHeight };
+});
+grip.addEventListener('pointermove', (e) => { if (drag) setHeight(drag.h + e.clientY - drag.y); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) grip.addEventListener(ev, () => { drag = null; grip.classList.remove('on'); });
+grip.addEventListener('keydown', (e) => {
+  const d = { ArrowDown: 30, ArrowUp: -30 }[e.key];
+  if (d) { e.preventDefault(); setHeight(list.offsetHeight + d); }
+});
+
 $('paste').addEventListener('click', async () => {
   let clip;
   try { clip = await navigator.clipboard.readText(); } catch {

@@ -23,16 +23,27 @@ h1 { font-size: 17px; font-weight: 600; line-height: 44px; }
 main { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: #0b0e10; }
 section { padding: 12px 12px 20px; max-width: 640px; margin: 0 auto; }
 
-/* 料单：文本框吃掉剩下的高度，下面的选项一直看得见 */
-#input { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 12px; }
-#input > * { flex: none; }
+/* 料单 */
 .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding-left: 4px; }
 .top small { display: block; font-size: 13px; color: #aab4bb; }
 #paste { min-height: 48px; padding: 0 22px; border: 0; border-radius: 12px; background: #2a3238; font-weight: 600; }
 input, select, textarea { min-width: 0; border: 1.5px solid transparent; border-radius: 12px; background: #1d2328; color: #f2f4f5; font-variant-numeric: tabular-nums; }
 input, select { height: 48px; padding: 0 12px; }
 input::placeholder, textarea::placeholder { color: #7f8b93; }
-#input #list { flex: 1 0 180px; width: 100%; padding: 12px 14px; font: inherit; font-size: 19px; line-height: 1.55; font-variant-numeric: tabular-nums; resize: none; overscroll-behavior: contain; }
+.listBox { position: relative; }
+/* 默认露出五行半，一眼看得出下面还有 */
+#list { display: block; width: 100%; height: 190px; min-height: 116px; padding: 12px 14px; font: inherit; font-size: 19px; line-height: 1.55; font-variant-numeric: tabular-nums; border-color: #2a3238; resize: none; overflow: auto; }
+#list::-webkit-scrollbar { width: 8px; height: 8px; }
+#list::-webkit-scrollbar-track { margin: 10px 0 40px; }
+#list::-webkit-scrollbar-thumb { border-radius: 4px; background: #56626b; }
+#list::-webkit-scrollbar-corner { background: none; }
+/* 自己做的拖动角：系统自带的太小，iPhone 上还没有 */
+#grip {
+  position: absolute; right: 0; bottom: 0; width: 48px; height: 48px; border-radius: 12px; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none;
+  background: linear-gradient(135deg, transparent 0 46%, #aab4bb 46% 54%, transparent 54% 66%, #aab4bb 66% 74%, transparent 74%) right 7px bottom 7px / 18px 18px no-repeat;
+}
+#grip:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+#grip.on { filter: brightness(1.6); }
 #summary { padding: 8px 4px 0; font-size: 14px; color: #aab4bb; }
 #summary:empty, #problems:empty { display: none; }
 #problems { list-style: none; padding: 0; margin-top: 4px; }
@@ -81,3 +92,4 @@ nav .primary { background: #00a86b; color: #fff; font-size: 18px; }
 .busy nav, .busy main { opacity: .5; pointer-events: none; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: #00a86b; }
+#list:focus { border-color: #00a86b; box-shadow: 0 0 0 1px #00a86b; }

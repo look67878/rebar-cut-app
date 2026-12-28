@@ -26,7 +26,10 @@
       <label for="list">每行：直径 长度 根数<small>用空格隔开，长度单位 mm</small></label>
       <button id="paste" type="button">粘贴</button>
     </div>
-    <textarea id="list" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="25 11250 12&#10;25 8150 18&#10;20 4720 48"></textarea>
+    <div class="listBox">
+      <textarea id="list" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="25 11250 12&#10;25 8150 18&#10;20 4720 48"></textarea>
+      <div id="grip" role="separator" aria-orientation="horizontal" aria-label="拖动调整文本框高度" aria-controls="list" tabindex="0"></div>
+    </div>
     <p id="summary"></p>
     <ul id="problems"></ul>
     <div class="options">

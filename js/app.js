@@ -361,10 +361,12 @@ function drawSheet() {
   const about = [rec && rec.title && `构件：${rec.title}`, source() && `来源文件：${job.source}`, `日期：${day}　弯曲：${bendNote()}`, '长度单位：米，简图只示意形状'].filter(Boolean);
   if (!rec) about.push(source() && job.sourceNote ? '没有形状记录，只画直线；重新导入配料表就能画出形状' : '手打的料单没有形状，只画直线');
   const size = (r, paper, ...dias) => {
-    const out = [el('div', { className: 'text' }, ...dias, el('span', { className: 'size', textContent: `${S.word(r)}${S.word(r) ? ' ' : ''}${S.sizeText(r)}` }))];
+    const note = r.notes.length ? [el('p', { className: 'note', textContent: `备注：${r.notes.join('；')}` })] : [];
+    const low = r.kind === 'straight'; // 直条矮，备注写在整行下面；弯的写在左边的空处，不占高度
+    const out = [el('div', { className: 'text' }, ...dias, el('span', { className: 'size', textContent: `${S.word(r)}${S.word(r) ? ' ' : ''}${S.sizeText(r)}` }), ...(low ? [] : note))];
     if (r.path) { const t = el('template'); t.innerHTML = S.shapeSvg(r.path, paper); out.push(t.content); } // 里面只有算出来的数字
     else out.push(el('span', { className: 'none', textContent: rec && edited() ? '手工改过，形状不明' : '形状看配料表' }));
-    return out;
+    return low ? [...out, ...note] : out;
   };
   const build = (paper) => {
     const lines = [];

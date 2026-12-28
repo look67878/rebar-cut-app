@@ -61,13 +61,22 @@ function shapeSvg(p, even = false) {
     + labels.map((l) => `<text x="${f(l.x)}" y="${f(l.y)}" text-anchor="${l.anchor}" dominant-baseline="central" font-size="14" fill="currentColor">${l.s}</text>`).join('') + '</svg>';
 }
 
-// ---------- 备注里的「12，14的都可以」 ----------
+// ---------- 备注 ----------
+/** 下料单上印的备注：去掉开头的「下」（只是标记这次要下的料）和「间距150」，别的字都留着。 */
+function noteText(remark) {
+  return String(remark || '').replace(/\s+/g, ' ').trim()
+    .replace(/^下(?![料面边部排层口铁弯网筋方])\s*/, '')
+    // 「间距150改200」「间距150以内」这类删了会变意思，不动
+    .replace(/间距 ?[:：]? ?@?\d+(?:\.\d+)?(?:[/、~～-]\d+)*(?: ?(?:mm|cm|毫米|厘米|公分))?(?![\d.]| ?(?:mm|cm|毫米|厘米|公分|改|换|变|以|左右|的|到|至|[-~～—/、]))/gi, ' ')
+    .replace(/\s+/g, ' ').replace(/^[\s，,、；;。.]+|[\s，,、；;]+$/g, '');
+}
+// 「12，14的都可以」
 function otherDias(remark, dia) {
   if (!/(都可以|都行|均可|也可以|也行)/.test(remark || '')) return null;
   const list = [...remark.normalize('NFKC').matchAll(/\d+(?:\.\d+)?/g)]
     .filter((k) => !/^\s*(根|支|个|米|m|公分|厘米)/i.test(remark.normalize('NFKC').slice(k.index + k[0].length)))
     .map((k) => Number(k[0])).filter((d) => d >= 6 && d !== dia && C.DIAMETERS.includes(d));
-  return { list: [...new Set(list)], scrap: /料头/.test(remark) };
+  return [...new Set(list)];
 }
 
 /**
@@ -96,13 +105,13 @@ function buildSheet(groups, items, opt) {
 
   const rows = new Map();
   for (const it of list) {
-    const kind = kindOf(it), other = kind === 'straight' ? null : otherDias(it.remark, it.dia);
-    const alt = other ? other.list : [], scrap = !!other && other.scrap && !alt.length;
+    const note = noteText(it.remark), kind = kindOf(it), other = kind === 'straight' ? null : otherDias(note, it.dia), alt = other || [];
     // 能换直径的（马镫）不和别的直径并在一起
-    const key = [it.grade, C.num(it.len), kind, shapeKey(it.path), other ? `${it.dia}/${alt}/${scrap}` : ''].join('|');
+    const key = [it.grade, C.num(it.len), kind, shapeKey(it.path), other ? `${it.dia}/${alt}` : ''].join('|');
     let r = rows.get(key);
-    if (!r) rows.set(key, r = { kind, grade: it.grade, len: it.len, qty: 0, dias: [], alt, scrap, path: it.path });
+    if (!r) rows.set(key, r = { kind, grade: it.grade, len: it.len, qty: 0, dias: [], alt, path: it.path, notes: new Map() });
     r.qty += it.qty;
+    if (note) r.notes.set(note, (r.notes.get(note) || new Set()).add(it.dia));
     const d = r.dias.find((v) => v.dia === it.dia);
     if (d) d.qty += it.qty; else r.dias.push({ dia: it.dia, qty: it.qty });
   }
@@ -115,25 +124,27 @@ function buildSheet(groups, items, opt) {
   const grades = new Map();
   for (const r of out) for (const d of r.dias) grades.set(d.dia, (grades.get(d.dia) || new Set()).add(r.grade));
   for (const r of out) r.showGrade = r.dias.some((d) => grades.get(d.dia).size > 1);
+  // 并在一行的几种直径，备注只属于其中几种时写明是哪种
+  for (const r of out) r.notes = [...r.notes].map(([t, dias]) => (dias.size < r.dias.length ? `${[...dias].map((d) => diaText(r, d)).join('、')}：${t}` : t));
   return out;
 }
 
 const diaText = (r, d) => (d ? `${C.num(d)}#` : '未分直径') + (r.showGrade ? `（${r.grade || '没写'}级）` : '');
 const word = (r) => ({ stirrup: '马镫', tie: '拉钩' }[r.kind] || '');
 const unit = (r) => (word(r) ? '个' : '支');
-/** 「14#或12#」 */
-const diaLabel = (r) => [r.dias[0].dia, ...r.alt].map((d) => diaText(r, d)).join('或') + (r.scrap ? '（料头子都可以）' : '');
+/** 「12#或14#」，从小到大 */
+const diaLabel = (r) => [r.dias[0].dia, ...r.alt].sort((a, b) => a - b).map((d) => diaText(r, d)).join('或');
 const sizeText = (r) => `${lengthText(r.len)} × ${r.qty}${unit(r)}`;
 
 function sheetText(rows, head) {
   return [...head, ...rows.map((r) => {
     const d = r.dias.length > 1 ? r.dias.map((v) => `${diaText(r, v.dia)}(${v.qty})`).join(' ') : diaLabel(r);
     const shape = r.path && r.path.bends.length ? `（${r.path.lens.map(m).join(' + ')}）` : r.path ? '' : '（形状不明）';
-    return `${d} ${word(r)}${word(r) ? ' ' : ''}${sizeText(r)}${shape}`;
+    return `${d} ${word(r)}${word(r) ? ' ' : ''}${sizeText(r)}${shape}${r.notes.length ? `　备注：${r.notes.join('；')}` : ''}`;
   })].join('\n');
 }
 
-const api = { buildSheet, shapeSvg, shapeKey, otherDias, diaText, diaLabel, sizeText, word, sheetText };
+const api = { buildSheet, shapeSvg, shapeKey, otherDias, noteText, diaText, diaLabel, sizeText, word, sheetText };
 root.RebarSheet = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

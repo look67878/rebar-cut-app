@@ -125,12 +125,18 @@ const RECORD_KEY = 'rebar-cut-import';
 let record = null;
 try { record = JSON.parse(localStorage.getItem(RECORD_KEY)); } catch { /* 没有存过 */ }
 const saveRecord = () => { try { localStorage.setItem(RECORD_KEY, JSON.stringify(record)); } catch { /* 存不下就只在这次有效 */ } };
+/** 料单的来源文件。导入的行一行都不剩（整张换成手打的），就不算导入的 */
+function source() {
+  if (!job.source) return '';
+  const rows = new Set(job.sourceText.split('\n').map((x) => x.trim()).filter(Boolean));
+  return job.text.split('\n').some((x) => rows.has(x.trim())) ? job.source : '';
+}
 /** 现在的料单是不是从这份记录来的（可能之后手工改过） */
-const hasRecord = () => !!record && !!job.source && record.fileName === job.source && record.text === job.sourceText;
+const hasRecord = () => !!record && !!source() && record.fileName === job.source && record.text === job.sourceText;
 const edited = () => job.text.trim() !== job.sourceText.trim();
 const NOTE = () => (bendOpt.asTable ? '按表上下料，没扣弯曲' : '下料已扣弯曲调整值');
 /** 本次长度扣没扣弯曲，写在下料单和打印上 */
-const bendNote = () => (job.source && job.sourceNote ? `${job.sourceNote}${edited() ? '；导入后手工改过' : ''}` : '没扣弯曲，长度照料单原样');
+const bendNote = () => (source() && job.sourceNote ? `${job.sourceNote}${edited() ? '；导入后手工改过' : ''}` : '没扣弯曲，长度照料单原样');
 
 function drawBendBtn() {
   for (const b of document.querySelectorAll('.bendBtn')) {
@@ -146,7 +152,7 @@ for (const b of document.querySelectorAll('.bendBtn')) b.addEventListener('click
   if (!$('preview').hidden) { drawItems(); return drawCount(); }
   const now = `扣弯曲已${bendOpt.asTable ? '关' : '开'}`;
   if (!job.text.trim()) return status(`${now}，导入配料表时用`);
-  if (!job.source || !job.sourceNote) return status(`${now}。手打的料单没有形状，开关不起作用，长度不变`);
+  if (!source() || !job.sourceNote) return status(`${now}。手打的料单没有形状，开关不起作用，长度不变`);
   if (!hasRecord()) return status(`${now}。这张单没有形状记录，长度没变，请重新导入一次`, true);
   if (edited()) return status(`${now}。料单导入后手工改过，长度没变；要重算请重新导入`, true);
   refill(`${now}，料单已重新算过`);
@@ -352,8 +358,8 @@ function drawSheet() {
   const rec = hasRecord() ? record : null, t = new Date(plan.time);
   const rows = S.buildSheet(plan.groups, rec && rec.items, rec && rec.opt);
   const day = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
-  const about = [rec && rec.title && `构件：${rec.title}`, job.source && `来源文件：${job.source}`, `日期：${day}　弯曲：${bendNote()}`, '长度单位：米，简图只示意形状'].filter(Boolean);
-  if (!rec) about.push(job.source && job.sourceNote ? '没有形状记录，只画直线；重新导入配料表就能画出形状' : '手打的料单没有形状，只画直线');
+  const about = [rec && rec.title && `构件：${rec.title}`, source() && `来源文件：${job.source}`, `日期：${day}　弯曲：${bendNote()}`, '长度单位：米，简图只示意形状'].filter(Boolean);
+  if (!rec) about.push(source() && job.sourceNote ? '没有形状记录，只画直线；重新导入配料表就能画出形状' : '手打的料单没有形状，只画直线');
   const size = (r) => {
     const out = [el('span', { className: 'size', textContent: `${S.word(r)}${S.word(r) ? ' ' : ''}${S.sizeText(r)}` })];
     if (r.path) { const t = el('template'); t.innerHTML = S.shapeSvg(r.path); out.push(t.content); } // 里面只有算出来的数字
@@ -417,7 +423,7 @@ function drawPaper(results, groups, { stocks, kerf, minRemnant }, t) {
     el('thead', {}, el('tr', {}, ...head.map((h) => el('th', { textContent: h })))),
     el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: c }))))));
   const out = [el('h1', { textContent: '钢筋下料方案' }), line(`日期：${day} ${pad(t.getHours())}:${pad(t.getMinutes())}`)];
-  if (job.source) {
+  if (source()) {
     out.push(line(`来源文件：${job.source}`));
   }
   out.push(line(`弯曲：${bendNote()}`));
@@ -437,7 +443,7 @@ function drawPaper(results, groups, { stocks, kerf, minRemnant }, t) {
     table('list', ['级别', '直径', '长度 mm', '根数'], groups.flatMap((g) => g.pieces.map((p) => [g.grade || '－', g.dia || '－', C.num(p.length), p.qty]))));
   $('paperPlan').replaceChildren(...out);
   // 存成 PDF 时的默认文件名
-  printTitle = () => [$('sheetView').hidden ? '钢筋下料方案' : `${job.zone.trim()}下料单`, job.source.replace(/\.[^.]*$/, ''), day].filter(Boolean).join(' ');
+  printTitle = () => [$('sheetView').hidden ? '钢筋下料方案' : `${job.zone.trim()}下料单`, source().replace(/\.[^.]*$/, ''), day].filter(Boolean).join(' ');
 }
 const appTitle = document.title;
 addEventListener('beforeprint', () => { if (!$('output').hidden) document.title = printTitle(); });

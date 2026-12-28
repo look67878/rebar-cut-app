@@ -54,6 +54,32 @@ function knapsack(P, r, y) {
   });
 }
 
+// 限步数的分支搜索，很快，用来找能改进的截法；找不到时再用上面的精确背包确认
+function quickKnapsack(P, r, y, steps) {
+  const { w, caps } = P, ord = [];
+  for (let i = 0; i < w.length; i++) if (r[i] && y[i] > EPS) ord.push(i);
+  ord.sort((a, b) => y[b] / w[b] - y[a] / w[a]);
+  const n = ord.length;
+  return caps.map((cap) => {
+    const a = new Array(w.length).fill(0);
+    let best = 0, bestA = a.slice(), left = steps;
+    const rec = (k, room, val) => {
+      if (val > best + 1e-9) { best = val; bestA = a.slice(); }
+      if (k === n || --left < 0) return;
+      const i = ord[k];
+      if (val + room * y[i] / w[i] <= best + 1e-9) return;
+      for (let q = Math.min(r[i], Math.floor(room / w[i])); q >= 0; q--) {
+        a[i] = q;
+        rec(k + 1, room - q * w[i], val + q * y[i]);
+        if (left < 0) break;
+      }
+      a[i] = 0;
+    };
+    rec(0, cap, 0);
+    return { a: bestA, value: best };
+  });
+}
+
 // ---------- 列生成 ----------
 // 返回 lb（严格下限）、y（对任何子需求都有效的对偶价格）、cols/x（分数解）
 function solveLP(P, r, pool, deadline) {
@@ -121,8 +147,16 @@ function solveLP(P, r, pool, deadline) {
       const c = basis[k] >= 0 ? cols[basis[k]].cost : 0;
       if (c) for (let i = 0; i < m; i++) y[i] += c * Binv[k][i];
     }
-    // 先看现成的列，再求背包
+    // 先看现成的列，再快速找新截法，最后才用精确背包
     let enter = null, best = -1e-5;
+    const price = (k, s) => {
+      const rc = L[s] - k.value;
+      if (rc >= -1e-5) return;
+      const j = addCol(k.a, s);
+      if (j < 0) return;
+      pool.set(s + ':' + k.a.join(), { a: k.a, s });
+      if (rc < best) { best = rc; enter = j; }
+    };
     for (let k = 0; k < m; k++) if (y[k] < best) { best = y[k]; enter = -k - 1; }
     for (let j = 0; j < cols.length; j++) {
       const v = cols[j].v; let rc = cols[j].cost;
@@ -133,21 +167,16 @@ function solveLP(P, r, pool, deadline) {
       if (now() > deadline) break;
       const full = new Array(w.length).fill(0);
       idx.forEach((i, k) => { full[i] = Math.max(0, y[k]); });
-      const ks = knapsack(P, r, full);
-      let scale = 1;
-      ks.forEach((k, s) => { if (k.value > 0) scale = Math.min(scale, L[s] / k.value); });
-      let bound = 0;
-      idx.forEach((i) => { bound += full[i] * scale * r[i]; });
-      if (bound > lb) { lb = bound; bestY = full.map((v) => v * scale); }
-      ks.forEach((k, s) => {
-        const rc = L[s] - k.value;
-        if (rc >= -1e-5) return;
-        const j = addCol(k.a, s);
-        if (j < 0) return;
-        pool.set(s + ':' + k.a.join(), { a: k.a, s });
-        if (rc < best) { best = rc; enter = j; }
-      });
-      if (enter === null) break;
+      quickKnapsack(P, r, full, 1500).forEach(price);
+      if (enter === null) {
+        const ks = knapsack(P, r, full);
+        let scale = 1, bound = 0;
+        ks.forEach((k, s) => { if (k.value > 0) scale = Math.min(scale, L[s] / k.value); });
+        idx.forEach((i) => { bound += full[i] * scale * r[i]; });
+        if (bound > lb) { lb = bound; bestY = full.map((v) => v * scale); }
+        ks.forEach(price);
+        if (enter === null) break;
+      }
     }
     const v = colVec(enter), dir = new Float64Array(m);
     for (let k = 0; k < m; k++) { let t = 0; for (let i = 0; i < m; i++) t += Binv[k][i] * v[i]; dir[k] = t; }
@@ -210,7 +239,7 @@ const take = (r, a, n) => { for (let i = 0; i < r.length; i++) r[i] -= n * a[i];
 function bestFill(P, d) {
   const r = d.slice(), plan = [];
   while (r.some((v) => v > 0)) {
-    const ks = knapsack(P, r, P.w.map((v, i) => v * (1 + 1e-4 * v / P.w[0]) + (i ? 0 : 1e-3)));
+    const ks = quickKnapsack(P, r, P.w.map((v) => v * (1 + 1e-4 * v / P.w[0])), 3000);
     let best = 0, rate = -1;
     ks.forEach((k, s) => { const u = weightOf(P, k.a) / P.L[s]; if (u > rate + 1e-9) { rate = u; best = s; } });
     const n = maxTimes(ks[best].a, r);
@@ -261,7 +290,8 @@ function dive(P, d, first, pool, rng, deadline, limit) {
       else if (!moved) return null;
     }
     if (r.every((v) => v <= 0)) break;
-    if (now() > deadline) return null;
+    // 时间到了：前面取整的部分已经很省，余下的直接填满，不要整个作废
+    if (now() > deadline) return normalize(P, plan.concat(bestFill(P, r)));
     lp = solveLP(P, r, pool, deadline);
     if (used + lp.lb > limit + 1e-3) return null;
     if (!lp.sol.length) return null;
@@ -432,6 +462,7 @@ function solve(job) {
   let best = firstFit(P, d);
   const fill = bestFill(P, d);
   if (better(P, fill, best)) best = fill;
+  for (const p of best.concat(fill)) pool.set(p.s + ':' + p.a.join(), { a: p.a, s: p.s });
   const lp = solveLP(P, d, pool, t0 + budget * 0.4);
   const need = len.reduce((t, l, i) => t + l * d[i], 0);
   let lb = roundUp(L, Math.max(lp.lb, need));

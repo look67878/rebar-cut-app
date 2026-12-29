@@ -58,6 +58,7 @@ input::placeholder, textarea::placeholder { color: #7f8b93; }
 #kerf { width: 60px; }
 .wide { margin-top: 8px; }
 .wide input { flex: 1; width: 0; }
+#otherNote { padding: 4px 4px 0; font-size: 13px; color: #aab4bb; overflow-wrap: anywhere; }
 #remnant { flex: 0 1 110px; margin-left: auto; }
 
 /* 扣弯曲开关：录入页和预览页是同一个设置 */

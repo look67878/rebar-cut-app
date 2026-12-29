@@ -10,6 +10,7 @@ try {
   // 旧版是一行一行的格子，转成文字
   if (Array.isArray(old.rows)) old.text = old.rows.filter((r) => r.len || r.qty).map((r) => [r.dia || '', r.len, r.qty].join(' ').trim()).join('\n');
   for (const k of Object.keys(job)) if (typeof old[k] === 'string') job[k] = old[k];
+  job.other = C.stocksToMeters(job.other); // 旧版存的是毫米
 } catch { /* 没有存过，或存储不可用 */ }
 
 let previous = null; // 清空或粘贴之前的料单，可以撤销
@@ -109,9 +110,15 @@ $('clear').addEventListener('click', () => {
 
 for (const k of ['stock', 'other', 'kerf', 'remnant']) {
   $(k).value = job[k];
-  $(k).addEventListener('input', (e) => { job[k] = e.target.value; $('otherBox').hidden = job.stock !== 'other'; check(); save(); });
+  $(k).addEventListener('input', (e) => { job[k] = e.target.value; drawOther(); check(); save(); });
 }
-$('otherBox').hidden = job.stock !== 'other';
+function drawOther() {
+  const notes = C.stockNotes(job.other);
+  $('otherBox').hidden = job.stock !== 'other';
+  $('otherNote').hidden = job.stock !== 'other' || !notes.length;
+  $('otherNote').textContent = `已按毫米理解：${notes.join('，')}`;
+}
+drawOther();
 
 // ---------- 导入 Excel 配料表 ----------
 const I = RebarImport;
@@ -295,7 +302,7 @@ $('solve').addEventListener('click', async () => {
   if (busy) return;
   document.activeElement?.blur();
   const stocks = activeStocks(), read = check(true);
-  if (!stocks.length) return status('定尺请填 1 到 100 米，例如 9000 10000', true);
+  if (!stocks.length) return status('定尺请填 1 到 100 米，例如 9 12 或 6.5', true);
   if (read.errors.length) {
     $('problems').scrollIntoView({ block: 'nearest' });
     return status(`第 ${read.errors[0].line} 行：${read.errors[0].text}`, true);

@@ -150,11 +150,19 @@ function readList(text, stocks) {
   };
 }
 
-/** 自己填的定尺，几种用空格隔开。看不懂返回 null。 */
+const stockWords = (text) => String(text ?? '').normalize('NFKC').replace(/(\d)\s+(?=(?:mm|毫米|m|米)(?:[\s,、;+]|$))/gi, '$1').split(/[\s,、;+]+/).filter(Boolean);
+/** 没写单位又大于等于 100 的，一定是毫米：钢筋没有 100 米长的 */
+const isMm = (s) => /^\d+(\.\d*)?$/.test(s) && Number(s) >= 100;
+/** 自己填的定尺，单位是米，几种用空格、逗号、顿号隔开。返回毫米，看不懂返回 null。 */
 function parseStocks(text) {
-  const list = String(text ?? '').normalize('NFKC').split(/[\s,、;+]+/).filter(Boolean).map(parseLength);
+  const list = stockWords(text).map((s) => parseLength(isMm(s) || /[m米]$/i.test(s) ? s : `${s}m`));
   return list.length && list.every((v) => v !== null && v >= 1000 && v <= 100000) ? [...new Set(list)].sort((a, b) => a - b) : null;
 }
+
+/** 哪些数是按毫米理解的：「9000 → 9 米」 */
+const stockNotes = (text) => stockWords(text).filter(isMm).map((s) => `${s} → ${meters(Number(s))}`);
+/** 旧版存的是毫米，换成米来显示 */
+const stocksToMeters = (text) => String(text ?? '').replace(/\d+(?:\.\d+)?(?![\d.]|\s*(?:mm|毫米|m|米))/gi, (s) => (isMm(s) ? num(Number(s) / 1000, 4) : s));
 
 const barsText = (r) => r.bars.filter((b) => b.count).map((b) => `${meters(b.stock)} × ${b.count} 根`).join('，');
 /** 只有证明过没有更省的，才说「最省」。 */
@@ -189,7 +197,7 @@ function planText(results, opt) {
   return out.join('\n');
 }
 
-const api = { DIAMETERS, parseDia, parseLength, parseKerf, parseQty, readList, parseStocks, cutsText, planText, barsText, verdict, meters, metersSum, percent, num, diaName };
+const api = { DIAMETERS, parseDia, parseLength, parseKerf, parseQty, readList, parseStocks, stockNotes, stocksToMeters, cutsText, planText, barsText, verdict, meters, metersSum, percent, num, diaName };
 root.RebarCore = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14181c">
-<meta name="app-version" content="b60b442f59a9">
+<meta name="app-version" content="f94041de42c2">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,7 +46,8 @@
       <label>锯缝<input id="kerf" type="text" inputmode="decimal" autocomplete="off" placeholder="0">mm</label>
     </div>
     <div class="bendRow"><button id="bendBtn" class="bendBtn" type="button" aria-pressed="false">扣弯曲：关</button><small id="bendHint"></small></div>
-    <label id="otherBox" class="wide" hidden>定尺长度<input id="other" type="text" autocomplete="off" placeholder="如 9000 10000 12000">mm</label>
+    <label id="otherBox" class="wide" hidden>定尺长度<input id="other" type="text" autocomplete="off" placeholder="如 9 12" aria-describedby="otherNote">米</label>
+    <p id="otherNote" role="status" hidden></p>
     <label class="wide">余料多长还能用<input id="remnant" type="text" inputmode="decimal" autocomplete="off" placeholder="不算">mm</label>
   </section>
   <section id="preview" aria-label="导入预览" hidden>
